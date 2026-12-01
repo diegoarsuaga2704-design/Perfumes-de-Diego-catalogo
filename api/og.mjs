@@ -352,7 +352,7 @@ export default async function handler(req, res) {
         url = `${SITE_URL}/casa/${slug}`;
         bodyHtml =
           `<h1>${esc(casa.nombre)}</h1>` +
-          (casa.descripcion ? `<p>${esc(casa.descripcion)}</p>` : "") +
+          parrafosDescripcion(casa.descripcion).map((p) => `<p>${esc(p)}</p>`).join("") +
           `<p>Explora los decants y botellas de ${esc(casa.nombre)} disponibles en ${esc(SITE_NAME)}.</p>` +
           `<p><a href="${esc(url)}">Ver perfumes de ${esc(casa.nombre)}</a></p>` +
           (await perfumesDeCasaHtml(supabase, casa.nombre)) +

@@ -7,6 +7,7 @@ import { useParfums } from "../context/ParfumsContext";
 import { slugify } from "../functions/slugify";
 import SEO from "../ui/SEO";
 import DecantsInfo from "../ui/DecantsInfo";
+import CasaInfo from "../ui/CasaInfo";
 import { decantsTitulo, decantsDescripcion } from "../data/decantsInfo";
 
 function Home({ forcedMode }) {
@@ -151,6 +152,7 @@ function Home({ forcedMode }) {
         hayFiltros={!!(selectedCasa || selectedOcasion || selectedCategoria)}
       />
 
+      {slug && !q && <CasaInfo slug={slug} />}
       {q && (
         <p className="bg-gray-100 text-center text-sm text-gray-600 pt-4 px-4">
           Resultados para <strong className="text-gray-900">“{q}”</strong> ·{" "}
