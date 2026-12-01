@@ -24,20 +24,34 @@ function recortar(texto, max) {
 }
 
 /**
- * Meta description (~160 caracteres).
+ * Meta description (~120-160 caracteres).
  * Con descripción: "Nombre de Casa (Concentración). <inicio de tu reseña>…"
  * Sin descripción: el texto de siempre con las notas.
+ * Si queda corta (menos de 120), se completa con una frase fija para que
+ * Google y Bing tengan contexto suficiente.
  */
+const MIN_DESCRIPCION = 120;
+const COLA_DESCRIPCION = "100% original, en decant o botella, con envío a todo México por DHL.";
+
 export function metaDescripcionProducto(parfum) {
   if (!parfum) return "";
   const base = `${parfum.nombre}${parfum.casa ? ` de ${parfum.casa}` : ""}`;
+  let texto;
   if (parfum.descripcion?.trim()) {
     const cabeza = `${base}${parfum.concentracion ? ` (${parfum.concentracion})` : ""}. `;
-    return `${cabeza}${recortar(parfum.descripcion, Math.max(60, 160 - cabeza.length))}`;
+    texto = `${cabeza}${recortar(parfum.descripcion, Math.max(60, 160 - cabeza.length))}`;
+  } else if (parfum.notas) {
+    texto = `${parfum.nombre} (${parfum.concentracion || "Eau de Parfum"})${parfum.casa ? ` de ${parfum.casa}` : ""}. Notas: ${parfum.notas}.`;
+    // Con notas largas no se agrega la cola: se conserva la frase de siempre.
+    if (texto.length >= MIN_DESCRIPCION) return `${texto} Disponible en decant o botella.`;
+  } else {
+    texto = `${base}${parfum.concentracion ? ` (${parfum.concentracion})` : ""}.`;
   }
-  return parfum.notas
-    ? `${parfum.nombre} (${parfum.concentracion || "Eau de Parfum"})${parfum.casa ? ` de ${parfum.casa}` : ""}. Notas: ${parfum.notas}. Disponible en decant o botella.`
-    : `${base}. Disponible para comprar en decant o botella.`;
+  if (texto.length < MIN_DESCRIPCION) {
+    const sinPunto = /[.…!?]$/.test(texto) ? texto : `${texto}.`;
+    texto = `${sinPunto} ${COLA_DESCRIPCION}`;
+  }
+  return texto;
 }
 
 /** Descripción en párrafos (separados por línea en blanco). */
