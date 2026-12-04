@@ -4,6 +4,7 @@ import { X, ShoppingBag } from "lucide-react";
 import ShoppingCartProduct from "./ShoppingCartProduct";
 import EnvioGratisProgress from "./EnvioGratisProgress";
 import SugerenciasEnvioGratis from "./SugerenciasEnvioGratis";
+import CodigoDescuento from "./CodigoDescuento";
 import { formatPrecio } from "../functions/formatPrecio";
 import { getEstadoEnvioGratis, COSTO_ENVIO_REGULAR } from "../functions/envioGratis";
 import { track } from "@vercel/analytics";
@@ -124,6 +125,7 @@ export default function ShoppingCart() {
           {/* Totales + botón: FIJO abajo, siempre visible */}
           {cartItems.length > 0 && (
             <div className="border-t px-6 py-4 bg-white">
+              <CodigoDescuento plegable />
               <div className="flex justify-between text-gray-700 mb-2">
                 <span>Subtotal:</span>
                 <span>${formatPrecio(subtotal)}</span>

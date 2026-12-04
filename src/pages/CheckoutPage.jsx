@@ -5,6 +5,7 @@ import { useCart } from "../context/CartContext";
 import ShoppingCartProduct from "../ui/ShoppingCartProduct";
 import EnvioGratisProgress from "../ui/EnvioGratisProgress";
 import Checkout from "../ui/Checkout";
+import CodigoDescuento from "../ui/CodigoDescuento";
 import PagoEnLinea from "../ui/PagoEnLinea";
 import { PAGO_LINEA } from "../functions/pagoLinea";
 import { formatPrecio } from "../functions/formatPrecio";
@@ -19,12 +20,10 @@ export default function CheckoutPage() {
     subtotal,
     totalWithDiscount,
     discountCode,
-    applyDiscountCode,
     isDiscountApplied,
     discountType,
     discountValue,
     discountTarget,
-    errorMessage,
     setErrorMessage,
     closeCart,
   } = useCart();
@@ -37,8 +36,6 @@ export default function CheckoutPage() {
       return "";
     }
   });
-  const [inputCode, setInputCode] = useState("");
-  const [applying, setApplying] = useState(false);
   const [resumenAbierto, setResumenAbierto] = useState(false); // solo movil
   // Forma de pago elegida: en línea (Mercado Pago) o por WhatsApp. El pago en
   // línea solo aparece cuando el servidor dice que ya está configurado.
@@ -92,22 +89,6 @@ export default function CheckoutPage() {
   });
   const costoEnvio = decantsCalifican ? 0 : COSTO_ENVIO_REGULAR;
   const totalAPagar = totalWithDiscount + costoEnvio;
-
-  const handleApplyCode = async () => {
-    if (!inputCode.trim() || applying) return;
-    setApplying(true);
-    try {
-      await applyDiscountCode(inputCode);
-    } finally {
-      setApplying(false);
-    }
-    setInputCode("");
-  };
-
-  const handleInputChange = (e) => {
-    setInputCode(e.target.value);
-    if (errorMessage) setErrorMessage("");
-  };
 
   const handlePostalCodeChange = (e) => {
     const value = e.target.value;
@@ -216,29 +197,7 @@ export default function CheckoutPage() {
 
           {/* Código de descuento */}
           <div className="rounded-xl border border-gray-200 bg-white p-4">
-              <label className="text-sm font-medium text-gray-700">
-                Código de descuento
-              </label>
-              <div className="flex items-center gap-2 mt-1">
-                <input
-                  value={inputCode}
-                  onChange={handleInputChange}
-                  placeholder="Código de descuento"
-                  autoCapitalize="characters"
-                  className="flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-[#A47E3B] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyCode}
-                  disabled={applying}
-                  className="bg-[#A47E3B] text-white px-4 py-2 rounded-md text-sm hover:bg-[#8b6d32] disabled:opacity-50 whitespace-nowrap"
-                >
-                  {applying ? "Validando..." : "Aplicar"}
-                </button>
-              </div>
-              {errorMessage && (
-                <p className="text-xs text-red-500 mt-1">{errorMessage}</p>
-              )}
+            <CodigoDescuento />
           </div>
 
           {/* Totales */}
