@@ -121,7 +121,7 @@ export default function CheckoutPage() {
         Finaliza tu pedido
       </h1>
 
-      <div className="grid md:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         {/* Resumen del pedido */}
         <div>
           {/* Barra colapsable - SOLO movil */}
