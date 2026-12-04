@@ -8,6 +8,8 @@ import {
   deleteCodigo,
 } from "../functions/getCodigosDescuento";
 import { useToast } from "../context/ToastContext";
+import supabase from "../services/supabase";
+import { PREFIJO_BOTELLA_CASA } from "../functions/aplicaCupon";
 
 const OPCIONES_APLICA = [
   { value: "ALL", label: "Todo el carrito" },
@@ -27,7 +29,11 @@ const FORM_VACIO = {
 };
 
 function etiquetaAplica(valor) {
-  return OPCIONES_APLICA.find((o) => o.value === valor)?.label || valor;
+  const fija = OPCIONES_APLICA.find((o) => o.value === valor)?.label;
+  if (fija) return fija;
+  if (valor?.startsWith(PREFIJO_BOTELLA_CASA))
+    return `Solo botellas de ${valor.slice(PREFIJO_BOTELLA_CASA.length)}`;
+  return valor ? `Solo decants de ${valor}` : valor;
 }
 
 function descripcionDescuento(c) {
@@ -67,9 +73,19 @@ export default function AdminCodigosList() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [confirmarBorrar, setConfirmarBorrar] = useState(null);
+  // Casas que tienen botellas, para "Solo botellas de <casa>".
+  const [casasBotella, setCasasBotella] = useState([]);
 
   useEffect(() => {
     fetchData();
+    supabase
+      .from("parfums")
+      .select("casa")
+      .eq("stock", true)
+      .then(({ data }) => {
+        const casas = [...new Set((data || []).map((p) => p.casa).filter(Boolean))];
+        setCasasBotella(casas.sort((a, b) => a.localeCompare(b, "es")));
+      });
   }, []);
 
   async function fetchData() {
@@ -393,6 +409,21 @@ export default function AdminCodigosList() {
                       {o.label}
                     </option>
                   ))}
+                  {casasBotella.length > 0 && (
+                    <optgroup label="Botellas de una casa">
+                      {casasBotella.map((casa) => (
+                        <option key={casa} value={`${PREFIJO_BOTELLA_CASA}${casa}`}>
+                          Solo botellas de {casa}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {/* Valor guardado que no está en la lista (p. ej. decants de una casa) */}
+                  {form.aplica_a &&
+                    !OPCIONES_APLICA.some((o) => o.value === form.aplica_a) &&
+                    !casasBotella.some((c) => `${PREFIJO_BOTELLA_CASA}${c}` === form.aplica_a) && (
+                      <option value={form.aplica_a}>{etiquetaAplica(form.aplica_a)}</option>
+                    )}
                 </select>
               </div>
 

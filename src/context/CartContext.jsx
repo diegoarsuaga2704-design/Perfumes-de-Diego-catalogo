@@ -3,6 +3,7 @@ import supabase from "../services/supabase";
 import { useToast } from "./ToastContext";
 import { track } from "@vercel/analytics";
 import { getCupon } from "../functions/cuponBienvenida";
+import { aplicaCupon } from "../functions/aplicaCupon";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
 import {
   calcularPrecioDecantCarrito,
@@ -267,17 +268,7 @@ export function CartProvider({ children }) {
     const target = resultado.aplica_a;
 
     // 3) Verificar que el código aplique a algo en el carrito actual.
-    const applicableItems = cartItems.filter((item) => {
-      if (target === "ALL") return true;
-      if (target === "DECANT") return item.tipoVenta === "decant";
-      if (target === "BOTELLA") return item.tipoVenta === "botella";
-      if (target === "BOTELLA_SELLADA")
-        return (
-          item.tipoVenta === "botella" &&
-          item.estado_botella?.startsWith("Sellado")
-        );
-      return item.tipoVenta === "decant" && item.casa === target;
-    });
+    const applicableItems = cartItems.filter((item) => aplicaCupon(item, target));
 
     if (applicableItems.length === 0) {
       fail(`El código ${upperCode} no aplica a los productos de tu carrito.`);
@@ -305,13 +296,7 @@ export function CartProvider({ children }) {
     let discountableTotal = 0;
 
     cartItems.forEach((item) => {
-      let applies = false;
-      if (discountTarget === "ALL") applies = true;
-      else if (discountTarget === "DECANT") applies = item.tipoVenta === "decant";
-      else if (discountTarget === "BOTELLA") applies = item.tipoVenta === "botella";
-      else if (discountTarget === "BOTELLA_SELLADA")
-        applies = item.tipoVenta === "botella" && item.estado_botella?.startsWith("Sellado");
-      else applies = item.tipoVenta === "decant" && item.casa === discountTarget;
+      const applies = aplicaCupon(item, discountTarget);
 
       if (!applies) return;
 

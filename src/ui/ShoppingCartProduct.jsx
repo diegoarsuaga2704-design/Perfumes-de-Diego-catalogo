@@ -1,3 +1,4 @@
+import { aplicaCupon } from "../functions/aplicaCupon";
 import { useCart } from "../context/CartContext";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
 import { useParfums } from "../context/ParfumsContext";
@@ -41,12 +42,7 @@ function ShoppingCartProduct({ soloLectura = false }) {
     // El cupón de monto fijo es a nivel carrito, no por artículo: se muestra
     // solo en el total (evita restarlo de más en cada producto).
     if (discountType === "amount") return false;
-    if (discountTarget === "ALL") return true;
-    if (discountTarget === "DECANT") return item.tipoVenta === "decant";
-    if (discountTarget === "BOTELLA") return item.tipoVenta === "botella";
-    if (discountTarget === "BOTELLA_SELLADA")
-      return item.tipoVenta === "botella" && item.estado_botella?.startsWith("Sellado");
-    return item.tipoVenta === "decant" && item.casa === discountTarget;
+    return aplicaCupon(item, discountTarget);
   };
 
   const getDiscountedPrice = (item) => {

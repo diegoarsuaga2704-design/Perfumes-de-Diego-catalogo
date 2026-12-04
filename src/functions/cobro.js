@@ -8,6 +8,7 @@
 
 import { calcularPrecioDecantCarrito } from "./pricingDecant.js";
 import { getEstadoEnvioGratis, COSTO_ENVIO_REGULAR } from "./envioGratis.js";
+import { aplicaCupon } from "./aplicaCupon.js";
 
 const ML_DECANT = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30];
 const ML_ENSAR_OUD = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -16,14 +17,6 @@ const MAX_BOTELLAS = 10;
 // Comisión que se suma al pagar en línea (en %). 0 = sin comisión.
 export const COMISION_PAGO_LINEA = 0;
 
-const aplicaCupon = (item, target) => {
-  if (target === "ALL") return true;
-  if (target === "DECANT") return item.tipoVenta === "decant";
-  if (target === "BOTELLA") return item.tipoVenta === "botella";
-  if (target === "BOTELLA_SELLADA")
-    return item.tipoVenta === "botella" && String(item.estado_botella || "").startsWith("Sellado");
-  return item.tipoVenta === "decant" && item.casa === target;
-};
 
 /**
  * @param {object} p

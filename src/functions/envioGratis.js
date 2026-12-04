@@ -1,4 +1,5 @@
 import { calcularPrecioDecantCarrito } from "./pricingDecant.js";
+import { aplicaCupon } from "./aplicaCupon.js";
 
 export const UMBRAL_ENVIO_GRATIS = 1950;
 
@@ -36,13 +37,9 @@ export function getEstadoEnvioGratis({
   // solo los de una casa (cupón por casa). Los cupones de botellas no cuentan.
   let descontable = 0;
   if (isDiscountApplied) {
-    if (discountTarget === "ALL" || discountTarget === "DECANT") {
-      descontable = subtotal;
-    } else if (discountTarget !== "BOTELLA" && discountTarget !== "BOTELLA_SELLADA") {
-      descontable = elegibles
-        .filter((i) => i.casa === discountTarget)
-        .reduce((sum, item) => sum + calcularPrecioDecantCarrito(item), 0);
-    }
+    descontable = elegibles
+      .filter((i) => aplicaCupon(i, discountTarget))
+      .reduce((sum, item) => sum + calcularPrecioDecantCarrito(item), 0);
   }
 
   let total = subtotal;
