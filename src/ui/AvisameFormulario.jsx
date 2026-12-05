@@ -93,7 +93,7 @@ export default function AvisameFormulario({ parfum }) {
           onChange={(e) => setWhatsapp(e.target.value)}
           placeholder="Ej: 222 123 4567"
           required
-          className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-sky-500 focus:outline-none"
+          className="w-full px-3 py-2 text-base sm:text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-sky-500 focus:outline-none"
         />
       </div>
 

@@ -115,7 +115,7 @@ function Encabezado({ compacto = false, paso, onRegresar }) {
       >
         <BotonRegresar onClick={onRegresar} etiqueta="Paso anterior" />
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-[0.2em] font-semibold" style={{ color: DORADO }}>
+          <p className="text-xs uppercase tracking-[0.2em] font-semibold" style={{ color: DORADO }}>
             {n ? `Paso ${n} de ${TOTAL_PASOS}` : "Perfumes de Diego"}
           </p>
           <p className="text-2xl leading-tight truncate" style={{ fontFamily: SERIF, color: CREMA }}>
@@ -577,7 +577,7 @@ export default function CalendarioAdviento() {
                   <figcaption className="text-center text-sm font-semibold py-2 px-2">
                     {m.nombre}
                     {m.aviso && (
-                      <span className="block text-[11px] font-semibold mt-1 leading-snug" style={{ color: "#f0b4b8" }}>
+                      <span className="block text-xs font-semibold mt-1 leading-snug" style={{ color: "#f0b4b8" }}>
                         ⚠ {m.aviso}
                       </span>
                     )}
@@ -905,7 +905,7 @@ export default function CalendarioAdviento() {
                       </span>
                       {m.aviso && (
                         <span
-                          className="block px-3 pb-2.5 -mt-1 text-[11px] font-semibold leading-snug"
+                          className="block px-3 pb-2.5 -mt-1 text-xs font-semibold leading-snug"
                           style={{ color: activo ? "#ffe3e5" : "#f0b4b8" }}
                         >
                           ⚠ {m.aviso}

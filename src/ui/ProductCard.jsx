@@ -79,7 +79,7 @@ function ProductCard({ parfum }) {
             ${formatPrecio(parfum.precio)}
             {!parfum.stock && "/ml"}
           </span>
-          <span className="text-[11px] text-[#A47E3B] font-semibold min-h-[1rem]">
+          <span className="text-xs text-[#A47E3B] font-semibold min-h-[1rem]">
             {parfum.formatos?.decant && parfum.formatos?.botella ? "Decant y botella" : ""}
           </span>
           <div className="hidden sm:block mt-1 min-h-[2.5rem]">
@@ -93,7 +93,7 @@ function ProductCard({ parfum }) {
               href={tiktokLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="relative z-10 mt-auto pt-2 inline-flex items-center justify-center gap-1 text-[10px] sm:text-xs text-[#A47E3B] hover:text-[#D4AF7A] font-semibold w-fit"
+              className="relative z-10 mt-auto pt-2 inline-flex items-center justify-center gap-1 text-xs text-[#A47E3B] hover:text-[#D4AF7A] font-semibold w-fit"
             >
               <span className="inline-flex items-center gap-1 border border-[#A47E3B] rounded-md py-1 px-2">
                 <FaTiktok className="h-3 w-3" />

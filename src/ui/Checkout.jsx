@@ -384,12 +384,12 @@ Gracias!`;
       >
         Que me escriba Diego
       </button>
-      <p className="mt-1.5 text-[11px] text-gray-500">Solo lo uso para tu pedido.</p>
+      <p className="mt-1.5 text-xs text-gray-500">Solo lo uso para tu pedido.</p>
     </form>
   );
 
   const trustLine = (
-    <p className="mt-3 text-center text-[11px] leading-relaxed text-gray-500">
+    <p className="mt-3 text-center text-xs leading-relaxed text-gray-500">
       Productos 100% originales · Envío por DHL · Pago seguro
     </p>
   );

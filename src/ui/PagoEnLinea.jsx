@@ -194,7 +194,7 @@ export default function PagoEnLinea({ postalCode = "", totalMostrado = 0 }) {
         <Lock size={16} />
         {enviando ? "Abriendo Mercado Pago…" : `Pagar $${formatPrecio(totalMostrado)}`}
       </button>
-      <p className="text-center text-[11px] leading-relaxed text-gray-500">
+      <p className="text-center text-xs leading-relaxed text-gray-500">
         Pago seguro con Mercado Pago: tarjeta de crédito o débito, OXXO o saldo de Mercado Pago.
         Si tu código postal es zona extendida de DHL, te escribo por WhatsApp para el ajuste.
       </p>

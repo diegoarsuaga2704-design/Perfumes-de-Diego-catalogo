@@ -27,7 +27,7 @@ function TopBanner() {
           : t
             ? "bg-[#141014] text-[#D4AF7A]"
             : "bg-[#A47E3B] text-white"
-      } text-[11px] sm:text-base py-2 sm:py-3 overflow-hidden`}
+      } text-xs sm:text-base py-2 sm:py-3 overflow-hidden`}
       style={
         temporada === "navidad"
           ? { borderBottom: `3px solid ${t.acento}`, boxShadow: "inset 0 -4px 0 #C9A24B" }

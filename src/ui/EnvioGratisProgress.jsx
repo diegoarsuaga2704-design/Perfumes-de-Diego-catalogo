@@ -32,13 +32,13 @@ function EnvioGratisProgress() {
     <>
       <button
         onClick={() => setShowTerms(!showTerms)}
-        className="text-[10px] text-gray-500 hover:text-[#A47E3B] underline mt-1 block mx-auto"
+        className="text-xs text-gray-500 hover:text-[#A47E3B] underline mt-1 block mx-auto"
       >
         {showTerms ? "Ocultar términos" : "Ver términos y condiciones del envío gratis"}
       </button>
 
       {showTerms && (
-        <div className="mt-2 p-3 bg-white border border-gray-200 rounded-md text-[11px] text-gray-600 leading-relaxed">
+        <div className="mt-2 p-3 bg-white border border-gray-200 rounded-md text-xs text-gray-600 leading-relaxed">
           <p className="font-semibold text-gray-800 mb-1">
             Términos del envío gratis
           </p>

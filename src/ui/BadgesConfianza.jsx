@@ -26,7 +26,7 @@ function BadgesConfianza() {
             className="flex flex-col items-center text-center gap-1"
           >
             <Icono className="text-[#A47E3B]" size={20} />
-            <span className="text-[10px] sm:text-xs text-gray-700 font-medium leading-tight">
+            <span className="text-xs text-gray-700 font-medium leading-tight">
               {badge.texto}
             </span>
           </div>

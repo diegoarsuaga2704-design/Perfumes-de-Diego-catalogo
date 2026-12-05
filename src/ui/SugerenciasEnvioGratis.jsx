@@ -110,7 +110,7 @@ export default function SugerenciasEnvioGratis() {
               </Link>
               <p className="text-xs text-gray-500 truncate">{s.p.casa}</p>
               {s.alcanza && (
-                <p className="text-[11px] font-semibold text-green-700">
+                <p className="text-xs font-semibold text-green-700">
                   Con este llegas al envío gratis
                 </p>
               )}

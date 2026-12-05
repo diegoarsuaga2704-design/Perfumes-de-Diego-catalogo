@@ -154,7 +154,7 @@ function SearchBar({ onSearchResult }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar..."
-            className="w-full px-4 pr-10 py-2 focus:outline-none text-sm h-10 rounded-l-md border border-gray-300 text-gray-800"
+            className="w-full px-4 pr-10 py-2 focus:outline-none text-base sm:text-sm h-10 rounded-l-md border border-gray-300 text-gray-800"
             onFocus={() => {
               setShowSuggestions(true);
               // En mobile, esperar a que aparezca el teclado virtual y

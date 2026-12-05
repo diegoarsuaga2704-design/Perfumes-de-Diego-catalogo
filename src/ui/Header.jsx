@@ -62,7 +62,7 @@ function Header({ onSearchResult, sinMenu = false }) {
             type="button"
             onClick={() => setMenuAbierto((v) => !v)}
             aria-label={menuAbierto ? "Cerrar menú" : "Abrir menú"}
-            className="sm:hidden shrink-0 text-gray-700 -ml-1 p-1"
+            className="sm:hidden shrink-0 text-gray-700 -ml-2.5 w-11 h-11 flex items-center justify-center"
           >
             {menuAbierto ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -95,7 +95,7 @@ function Header({ onSearchResult, sinMenu = false }) {
           <SearchBar onSearchResult={onSearchResult} />
 
           <div className="relative">
-            <button onClick={toggleCart}>
+            <button onClick={toggleCart} aria-label="Abrir carrito" className="-m-2 p-2 flex">
               <ShoppingCart className="w-7 h-7 sm:w-6 sm:h-6 hover:text-[#A47E3B] cursor-pointer text-[#2C2C2C]" />
             </button>
             {totalItems > 0 && (
