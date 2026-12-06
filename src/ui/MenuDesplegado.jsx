@@ -9,6 +9,8 @@ function MenuDesplegado({
   array,
   onSelectItem,
   prioridad,
+  buttonNameCorto, // texto en celular (si es distinto)
+  alinearDerecha = false, // en celular, abre el menú hacia la izquierda
 }) {
   const arrayOrdenado = prioridad
     ? [...array].sort((a, b) => (prioridad[a] || 99) - (prioridad[b] || 99))
@@ -55,12 +57,19 @@ function MenuDesplegado({
       <button
         ref={buttonRef}
         onClick={() => toggleMenu(menuType)}
-        className="flex items-center text-xs sm:text-sm gap-2 bg-[#A47E3B] text-white sm:px-4 px-1 py-2 rounded-md hover:bg-[#D4AF7A] transition-colors"
+        className="w-full sm:w-auto flex items-center justify-center text-[13px] sm:text-sm gap-1 sm:gap-2 bg-[#A47E3B] text-white sm:px-4 px-1 py-2.5 sm:py-2 rounded-md hover:bg-[#D4AF7A] transition-colors whitespace-nowrap"
       >
-        <Menu className="sm:h-4 sm:w-4 h-3 w-3" />
-        {buttonName}
+        <Menu className="hidden sm:block h-4 w-4" />
+        {buttonNameCorto ? (
+          <>
+            <span className="sm:hidden">{buttonNameCorto}</span>
+            <span className="hidden sm:inline">{buttonName}</span>
+          </>
+        ) : (
+          buttonName
+        )}
         <ChevronDown
-          className={`h-4 w-4 transition-transform ${
+          className={`hidden min-[380px]:block h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-transform ${
             openMenu === menuType ? "rotate-180" : ""
           }`}
         />
@@ -69,14 +78,14 @@ function MenuDesplegado({
       {openMenu === menuType && (
         <div
           ref={menuRef}
-          className="absolute mt-2 bg-white shadow-lg rounded-md border border-gray-200 w-40 sm:w-48 z-20 max-h-64 overflow-y-auto"
+          className={`absolute mt-2 bg-white shadow-lg rounded-md border border-gray-200 w-48 z-20 max-h-64 overflow-y-auto ${alinearDerecha ? "right-0 sm:right-auto sm:left-0" : "left-0"}`}
         >
           {array.length > 0 ? (
             arrayOrdenado.map((item, index) => (
               <div
                 key={index}
                 onClick={() => onSelectItem(item)}
-                className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer border-t border-gray-100"
+                className="px-3 py-2.5 sm:py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer border-t border-gray-100"
               >
                 {item}
               </div>

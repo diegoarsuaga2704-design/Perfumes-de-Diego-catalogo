@@ -1,16 +1,6 @@
 import { useOrder } from "../context/OrderContext.jsx";
 
-const OPCIONES_CASA = [
-  ["az", "Casa (A-Z)"],
-  ["za", "Casa (Z-A)"],
-  ["ninguno", "Todas las casas juntas"],
-];
-
-const OPCIONES_DENTRO = [
-  ["precio", "Precio (menor a mayor)"],
-  ["precioMayor", "Precio (mayor a menor)"],
-  ["nombre", "Nombre (A-Z)"],
-];
+import { OPCIONES_CASA, OPCIONES_DENTRO } from "../data/ordenOpciones";
 
 const selectCls =
   "appearance-none bg-transparent text-gray-500 hover:text-gray-700 text-base sm:text-sm pl-1 sm:pl-2 pr-5 sm:pr-6 py-1 sm:py-2 rounded-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A47E3B]/40 bg-no-repeat bg-[right_0.25rem_center] bg-[length:1rem]";
