@@ -39,3 +39,20 @@ export function filaPrincipal(parfum, todos = []) {
 export function soloPrincipales(todos = []) {
   return todos.filter((p) => filaPrincipal(p, todos).id === p.id);
 }
+
+/**
+ * Para links de perfumes borrados (/product/bal-dafrique-absolu/347 cuando la
+ * fila 347 ya no existe): busca el perfume que hoy tiene ese mismo nombre y
+ * devuelve su fila principal, para redirigir ahí. Si no hay ninguno, o el
+ * nombre es de perfumes de casas distintas (no se sabe cuál era), null.
+ */
+export function reemplazoPorNombre(nombreSlug, todos = []) {
+  // Se compara sin espacios ni signos: "bal-dafrique-absolu" = "Bal d'Afrique
+  // Absolu" (el apóstrofo pudo cambiar el slug entre una versión y otra).
+  const s = clave(nombreSlug);
+  if (!s) return null;
+  const iguales = todos.filter((p) => clave(p.nombre) === s);
+  if (!iguales.length) return null;
+  if (new Set(iguales.map((p) => clave(p.casa))).size > 1) return null;
+  return iguales.reduce((a, b) => (Number(b.id) < Number(a.id) ? b : a));
+}

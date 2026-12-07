@@ -147,6 +147,13 @@ export default function AdminPerfumesList() {
     }
   };
 
+  // Borrar un perfume deja su página en 404 (Google la pierde y los links
+  // viejos fallan). Marcarlo agotado la mantiene viva con "Avísame".
+  const marcarAgotadoEnVezDeBorrar = (id) => {
+    setConfirmingDelete(null);
+    handleDisponibilidadChange(id, "Agotado");
+  };
+
   const handleDisponibilidadChange = async (id, nuevoValor) => {
     const previo = parfums.find((p) => p.id === id)?.disponible;
     // Update optimista: cambia la UI antes de esperar respuesta
@@ -395,12 +402,21 @@ export default function AdminPerfumesList() {
                             <span className="text-xs text-gray-700 self-center mr-1">
                               ¿Borrar?
                             </span>
+                            {p.disponible !== "Agotado" && (
+                              <button
+                                onClick={() => marcarAgotadoEnVezDeBorrar(p.id)}
+                                title="La página sigue viva para Google y el cliente puede pedir aviso"
+                                className="text-xs px-2 py-1 bg-[#A47E3B] text-white rounded hover:bg-[#8b6d32]"
+                              >
+                                Mejor marcar agotado
+                              </button>
+                            )}
                             <button
                               onClick={() => handleDelete(p.id)}
                               disabled={deleting}
                               className="text-xs px-2 py-1 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50"
                             >
-                              Sí
+                              Sí, borrar
                             </button>
                             <button
                               onClick={() => setConfirmingDelete(null)}
@@ -481,12 +497,20 @@ export default function AdminPerfumesList() {
                         <span className="text-xs text-gray-700 self-center">
                           ¿Borrar?
                         </span>
+                        {p.disponible !== "Agotado" && (
+                          <button
+                            onClick={() => marcarAgotadoEnVezDeBorrar(p.id)}
+                            className="text-xs px-3 py-1 bg-[#A47E3B] text-white rounded"
+                          >
+                            Mejor marcar agotado
+                          </button>
+                        )}
                         <button
                           onClick={() => handleDelete(p.id)}
                           disabled={deleting}
                           className="text-xs px-3 py-1 bg-red-600 text-white rounded"
                         >
-                          Sí
+                          Sí, borrar
                         </button>
                         <button
                           onClick={() => setConfirmingDelete(null)}

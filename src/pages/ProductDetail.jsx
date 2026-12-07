@@ -2,7 +2,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { slugify } from "../functions/slugify";
 import { useEffect, useState, useRef } from "react";
 import { ShoppingCart, ArrowLeft, CheckCircle } from "lucide-react";
-import { getParfumById, getParfumsByIds } from "../functions/getParfums";
+import { getParfumById, getParfumsByIds, getNombresParfums } from "../functions/getParfums";
 import {
   calcularPrecioDecant,
   precioPromo,
@@ -28,7 +28,7 @@ import { useCart } from "../context/CartContext";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
 import CustomSelect from "../ui/CustomSelect";
 import SEO from "../ui/SEO";
-import { filaPrincipal } from "../seo/principal";
+import { filaPrincipal, reemplazoPorNombre } from "../seo/principal";
 import { getPostDePerfume } from "../functions/getPosts";
 import {
   tituloSeoProducto,
@@ -97,7 +97,7 @@ function ChipCotizar({ titulo, estado, perfume }) {
 }
 
 export default function ProductDetail() {
-  const { id } = useParams();
+  const { id, nombre: nombreUrl } = useParams();
   const navigate = useNavigate();
   const [parfum, setParfum] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -163,12 +163,31 @@ export default function ProductDetail() {
     setLoading(true);
     // Si cambia de perfume antes de que responda, ignora la respuesta vieja.
     let cancelado = false;
+    // Link de un perfume borrado: si hoy existe uno con el mismo nombre (se
+    // volvió a dar de alta con otro id), manda ahí en vez de "no encontrado".
+    async function buscarReemplazo() {
+      try {
+        const nuevo = reemplazoPorNombre(nombreUrl, await getNombresParfums());
+        if (cancelado || !nuevo || String(nuevo.id) === String(id)) return false;
+        navigate(`/product/${slugify(nuevo.nombre)}/${nuevo.id}`, { replace: true });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     async function fetchParfum() {
       try {
-        const found = await getParfumById(id);
+        const found = await getParfumById(id).catch(() => null);
         if (cancelado) return;
 
         if (!found) {
+          if (await buscarReemplazo()) {
+            // Se va a la página nueva: no dejar de "cargar" sin perfume.
+            cancelado = true;
+            return;
+          }
+          if (cancelado) return;
           setError("Perfume no encontrado");
         } else {
           setParfum(found);
@@ -187,7 +206,7 @@ export default function ProductDetail() {
     return () => {
       cancelado = true;
     };
-  }, [id]);
+  }, [id, nombreUrl, navigate]);
 
   useEffect(() => {
     // Al entrar no hay nada elegido: el cliente escoge botella o mililitros.
@@ -239,8 +258,6 @@ export default function ProductDetail() {
     return () => obs.disconnect();
   }, [parfum]);
 
-  if (loading) return <LoadingSpinner />;
-
   if (error)
     return (
       <div className="text-center mt-20">
@@ -253,6 +270,8 @@ export default function ProductDetail() {
         </button>
       </div>
     );
+
+  if (loading || !parfum) return <LoadingSpinner />;
 
   // Todas las versiones del perfume: la de esta página + las del otro formato.
   const filas = [parfum, ...variantes.filter((v) => v.id !== parfum.id)];

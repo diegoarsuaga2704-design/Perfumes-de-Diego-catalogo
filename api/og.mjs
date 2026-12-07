@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { filaPrincipal } from "../src/seo/principal.js";
+import { filaPrincipal, reemplazoPorNombre } from "../src/seo/principal.js";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -178,6 +178,7 @@ export default async function handler(req, res) {
   let jsonLd = [];
   let encontrado = false; // la URL corresponde a algo que existe
   let fallo = false; // error temporal (Supabase)
+  let redirigirA = null; // perfume borrado que hoy existe con otro id
 
   try {
     const supabase = createClient(
@@ -193,6 +194,20 @@ export default async function handler(req, res) {
         .maybeSingle();
       // 22P02 = id inválido (no numérico): es un "no existe", no una falla.
       if (errPerfume && errPerfume.code !== "22P02") throw errPerfume;
+
+      // Perfume borrado: si hoy existe uno con el mismo nombre (se volvió a
+      // dar de alta con otro id), redirige ahí con 301 para que Google pase
+      // lo ganado a la página nueva. Si no, sigue siendo 404.
+      if (!perfume && req.query.nombre) {
+        const { data: todos, error: errTodos } = await supabase
+          .from("parfums")
+          .select("id, nombre, casa, concentracion");
+        if (errTodos) throw errTodos;
+        const nuevo = reemplazoPorNombre(req.query.nombre, todos || []);
+        if (nuevo && String(nuevo.id) !== String(id)) {
+          redirigirA = `${SITE_URL}/product/${slugify(nuevo.nombre)}/${nuevo.id}`;
+        }
+      }
 
       if (perfume) {
         encontrado = true;
@@ -456,6 +471,13 @@ export default async function handler(req, res) {
     res
       .status(503)
       .send(buildOgHtml({ title, description, image, url, bodyHtml, jsonLd }));
+    return;
+  }
+
+  if (redirigirA) {
+    res.setHeader("Location", redirigirA);
+    res.setHeader("Cache-Control", "s-maxage=3600");
+    res.status(301).send(`<a href="${esc(redirigirA)}">${esc(redirigirA)}</a>`);
     return;
   }
 

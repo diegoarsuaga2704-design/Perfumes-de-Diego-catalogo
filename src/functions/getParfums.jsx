@@ -57,6 +57,13 @@ export async function getParfumById(id) {
   }
   return data;
 }
+/** Id, nombre y casa de todos los perfumes (para redirigir links de perfumes borrados). */
+export async function getNombresParfums() {
+  const { data, error } = await supabase.from("parfums").select("id, nombre, casa, concentracion");
+  if (error) throw error;
+  return data || [];
+}
+
 /** Filas completas (select *) de varios perfumes por id. */
 export async function getParfumsByIds(ids) {
   if (!ids?.length) return [];
