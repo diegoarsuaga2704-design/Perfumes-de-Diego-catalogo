@@ -14,8 +14,8 @@ import { UMBRAL_ENVIO_GRATIS } from "../functions/envioGratis";
 import { pedirNumeroNuevo, registrarPedidoWeb, marcarPedidoWeb } from "../functions/pedidosWeb";
 import { Nieve, RamaPino, MonoRegalo, ROJO, VERDE, VERDE_OSCURO, DORADO } from "../ui/Navidad";
 
-// Calendario de adviento. Link privado (no está en el menú, el sitemap ni en
-// Google): /calendario-adviento. El cliente arma sus decants, al final elige
+// Calendario de adviento: /calendario-adviento. Está en el menú durante la
+// temporada de Navidad (Header.jsx), pero no en el sitemap ni en Google. El cliente arma sus decants, al final elige
 // calendario de 12 o 24 días (de N a 2N decants) y manda el pedido por WhatsApp.
 
 const WHATSAPP = "5212212034647";

@@ -22,6 +22,16 @@ function Header({ onSearchResult, sinMenu = false }) {
     ...(temporada
       ? [{ nombre: TEXTOS_TEMPORADA[temporada].corto, accion: () => navigate("/temporada") }]
       : []),
+    // Navidad: link al calendario de adviento (se quita solo el 6 de enero).
+    ...(temporada === "navidad"
+      ? [
+          {
+            nombre: "Calendario de adviento",
+            corto: "Calendario",
+            accion: () => navigate("/calendario-adviento"),
+          },
+        ]
+      : []),
     {
       nombre: "Decants",
       accion: () => navigate("/decants"),
@@ -55,7 +65,7 @@ function Header({ onSearchResult, sinMenu = false }) {
   return (
     <header className="w-full border-b border-gray-200 bg-gray-200">
       {/* Fila superior: Logo + (menú en xl) + Buscador + Carrito */}
-      <div className="flex flex-row justify-between items-center px-3 sm:px-6 py-2 sm:pt-4 sm:pb-0 xl:py-2 gap-2 sm:gap-3">
+      <div className="flex flex-row justify-between items-center px-3 sm:px-6 py-2 sm:pt-4 sm:pb-0 min-[1680px]:py-2 gap-2 sm:gap-3">
         {/* Menú (solo celular) */}
         {!sinMenu && (
           <button
@@ -73,25 +83,26 @@ function Header({ onSearchResult, sinMenu = false }) {
           <img
             src="https://xpxfacujdaiugphvpili.supabase.co/storage/v1/object/public/perfumsImages/perfumes-de-diego-letras-horizontal.png"
             alt="Logo"
-            className="w-20 sm:h-20 sm:w-48 sm:my-3 xl:h-14 xl:w-40 xl:my-0"
+            className="w-20 sm:h-20 sm:w-48 sm:my-3 min-[1680px]:h-14 min-[1680px]:w-40 min-[1680px]:my-0"
           />
         </Link>
 
-        {/* Menú en la misma fila — solo en pantallas grandes (aprovecha el hueco) */}
-        <nav className="hidden xl:flex items-center gap-6">
+        {/* Menú en la misma fila — solo en pantallas muy anchas (desde 1680 px;
+            en 1280-1536 no cabía y empujaba el carrito fuera de la pantalla) */}
+        <nav className="hidden min-[1680px]:flex items-center gap-6">
           {categorias.map((cat, index) => (
             <button
               key={index}
               onClick={cat.accion}
               className="text-gray-700 hover:text-[#A47E3B] font-medium text-sm tracking-wide transition-colors whitespace-nowrap"
             >
-              {cat.nombre}
+              {cat.corto || cat.nombre}
             </button>
           ))}
         </nav>
 
         {/* Search + Carrito */}
-        <div className="flex items-center gap-3 sm:gap-6 text-[#F5F5F5] flex-1 min-w-0 justify-end xl:flex-none">
+        <div className="flex items-center gap-3 sm:gap-6 text-[#F5F5F5] flex-1 min-w-0 justify-end min-[1680px]:flex-none">
           <SearchBar onSearchResult={onSearchResult} />
 
           <div className="relative">
@@ -126,15 +137,15 @@ function Header({ onSearchResult, sinMenu = false }) {
       )}
 
       {/* Menú de categorías - escritorio chico/mediano (en su propia fila) */}
-      <div className="hidden sm:block xl:hidden px-6 pb-3">
-        <div className="flex items-center gap-8">
+      <div className="hidden sm:block min-[1680px]:hidden px-6 pb-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {categorias.map((cat, index) => (
             <button
               key={index}
               onClick={cat.accion}
-              className="text-gray-700 hover:text-[#A47E3B] font-medium text-sm tracking-wide transition-colors"
+              className="text-gray-700 hover:text-[#A47E3B] font-medium text-sm tracking-wide transition-colors whitespace-nowrap"
             >
-              {cat.nombre}
+              {cat.corto || cat.nombre}
             </button>
           ))}
         </div>
