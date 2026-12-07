@@ -320,6 +320,12 @@ export function CartProvider({ children }) {
 
   const totalWithDiscount = calculateDiscount();
 
+  // Un cupón que hoy no descuenta nada (p. ej. ADI15, solo botellas de Adi
+  // Ale Van, y el cliente quitó la botella) no se muestra: ni en el carrito,
+  // ni en el checkout, ni en el mensaje de WhatsApp. Sigue guardado: si vuelve
+  // a agregar algo a lo que aplique, el descuento regresa solo.
+  const descuentoActivo = isDiscountApplied && subtotal - totalWithDiscount > 0.005;
+
   // Vacía el carrito por completo: items, descuento y lo guardado en el
   // navegador. Se usa al enviar el pedido por WhatsApp.
   const vaciarCarrito = () => {
@@ -375,7 +381,7 @@ export function CartProvider({ children }) {
         discountType,
         discountValue,
         discountTarget,
-        isDiscountApplied,
+        isDiscountApplied: descuentoActivo,
         applyDiscountCode,
         vaciarCarrito,
         errorMessage,
