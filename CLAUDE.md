@@ -39,6 +39,7 @@ Diego, CEO. Trabajo solo. Una pregunta máxima por mensaje. Doy formato exacto: 
 - Siempre incluir un bloque "Cómo probar" al final con pasos concretos: comando a correr, URL a abrir, qué tocar, qué dato debería aparecer, cómo confirmar persistencia.
 - Si hay BD involucrada, incluir SELECT de verificación.
 - Verificar archivo existente ANTES de proponer cambio.
+- Antes de publicar cualquier cambio que toque encabezado, carrito, checkout, cupones o el mensaje de WhatsApp: correr `npm run probar-compra` (recorre la compra en 9 anchos de pantalla, de 360 a 1920 px). Si falla, NO publicar.
 - Mi nombre como cliente en pedidos_botellas = es_propio=true.
 - WhatsApp: +52 221 203 4647.
 - Tono honesto, sin hipérboles ni clichés.
