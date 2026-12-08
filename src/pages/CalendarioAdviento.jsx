@@ -43,9 +43,9 @@ const MODELOS = {
   pastel: {
     nombre: "Pastel",
     foto: FOTO_CALENDARIO,
-    aviso: "Llega entre el 30 de noviembre y el 4 de diciembre.",
-    // Texto que el cliente debe aceptar antes de enviar su pedido.
-    aceptar: "Entiendo que el modelo Pastel llega entre el 30 de noviembre y aproximadamente el 4 de diciembre.",
+    // Ya disponible (8 dic). Si un modelo vuelve a tardar, agregar aquí:
+    //   aviso: "..."    → letrero de advertencia al elegirlo
+    //   aceptar: "..."  → casilla que el cliente debe marcar para enviar
   },
   cajas: { nombre: "Cajas navideñas", foto: FOTO_CAJAS },
 };
@@ -59,7 +59,6 @@ const MIN_DECANTS = Math.min(...Object.values(CALENDARIOS).map((c) => c.dias));
 const MAX_DECANTS = Math.max(...Object.values(CALENDARIOS).map((c) => c.dias * 2));
 const cabeEn = (c, n) => n >= c.dias && n <= c.dias * 2;
 const ENVIO_REGULAR = 180;
-const FECHAS_ENVIO = "entre el 30 de noviembre y, a más tardar, el 4 de diciembre";
 
 const ML_TIENDA = [1, 2, 3, 5, 10];
 const ML_ENSAR_OUD = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -439,7 +438,7 @@ export default function CalendarioAdviento() {
       entrega === "puebla"
         ? "Entrega personal en Puebla (calendario armado)"
         : "Envío a domicilio (calendario desarmado y decants por separado)",
-      ...(textoAceptar ? ["Acepto que llega entre el 30 de noviembre y aprox. el 4 de diciembre."] : []),
+      ...(textoAceptar ? [`Acepto: ${textoAceptar}`] : []),
       "",
       ...delCalendario.map((x) => `${x.ml} ml de ${x.nombre} (${$(x.monto)})`),
       ...(deAparte.length
@@ -556,9 +555,6 @@ export default function CalendarioAdviento() {
             <Aviso titulo="Entrega">
               El calendario completamente armado solo se entrega personalmente en Puebla. Para envíos, el
               calendario va desarmado y los decants por separado, para que no se dañe en el camino.
-            </Aviso>
-            <Aviso titulo="Fechas">
-              Debido a unos atrasos, los calendarios se empezarán a enviar aproximadamente {FECHAS_ENVIO}.
             </Aviso>
             <Aviso titulo="Cupones">
               Los cupones y códigos de descuento de la tienda no se pueden usar en los calendarios de adviento.
@@ -1167,7 +1163,7 @@ export default function CalendarioAdviento() {
 
             {!listo && (
               <p className="text-xs text-center" style={{ color: "#d9cfbd" }}>
-                Los calendarios se empiezan a enviar {FECHAS_ENVIO}. Trae un código con un regalo sorpresa.
+                Cada calendario trae un código con un regalo sorpresa.
               </p>
             )}
           </section>
