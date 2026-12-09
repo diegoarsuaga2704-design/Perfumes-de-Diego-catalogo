@@ -217,8 +217,11 @@ export async function guardarOrden(orden) {
   const { error: errBorrar } = await borrar;
   if (errBorrar) throw errBorrar;
 
+  // "Con guía" (la columna Opened Label del Excel) = ya te compartieron la
+  // guía y la estás vigilando: si la orden tiene guía, se marca sola.
+  const conGuia = listaGuias(orden.guias).length > 0;
   for (const [i, b] of botellas.entries()) {
-    const fila = filaBotella(b, id, i);
+    const fila = filaBotella(conGuia ? { ...b, abierto: true } : b, id, i);
     const { error } = b.id
       ? await supabase.from("libro_botellas").update(fila).eq("id", b.id)
       : await supabase.from("libro_botellas").insert(fila);
@@ -232,7 +235,7 @@ export async function borrarOrden(id) {
   if (error) throw error;
 }
 
-/** Cambia un solo campo de una botella (los botones Abierto / En México). */
+/** Cambia un solo campo de una botella (los botones Con guía / En México). */
 export async function actualizarBotella(id, cambios) {
   const { error } = await supabase.from("libro_botellas").update(cambios).eq("id", id);
   if (error) throw error;

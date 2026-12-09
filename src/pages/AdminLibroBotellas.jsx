@@ -183,7 +183,9 @@ export default function AdminLibroBotellas() {
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
       if (filtro === "stock") return o.botellas.some(enStock);
-      if (filtro === "sin_guia") return !listaGuias(o.guias).length && o.botellas.some((b) => !b.en_mexico);
+      // Sin guía: no tiene guía escrita ni está marcada "Con guía", y no ha llegado.
+      if (filtro === "sin_guia")
+        return !listaGuias(o.guias).length && !o.botellas.some((b) => b.abierto) && o.botellas.some((b) => !b.en_mexico);
       return true;
     });
   }, [libro, busqueda, filtro]);
@@ -581,7 +583,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
                 <div className="flex flex-wrap gap-2 mt-1.5">
                   <Interruptor
                     activo={b.abierto}
-                    etiqueta="Abierto"
+                    etiqueta="Con guía"
                     onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })}
                   />
                   <Interruptor
@@ -850,7 +852,11 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
             <Campo etiqueta="Guías de rastreo (una por renglón; número o link)">
               <textarea
                 value={orden.guias}
-                onChange={(e) => setOrden({ ...orden, guias: e.target.value })}
+                onChange={(e) => {
+                  setOrden({ ...orden, guias: e.target.value });
+                  // Con guía escrita, todas las botellas quedan "Con guía".
+                  if (listaGuias(e.target.value).length) todas("abierto", true);
+                }}
                 rows={2}
                 placeholder="Ej. 1Z999AA10123456784"
                 className={INPUT}
@@ -901,7 +907,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
               <h3 className="font-semibold text-gray-900">Botellas ({botellas.length})</h3>
               <div className="flex gap-1.5 text-xs">
                 <button type="button" onClick={() => todas("abierto", true)} className="px-2 py-1 rounded border bg-white">
-                  Todas abiertas
+                  Todas con guía
                 </button>
                 <button type="button" onClick={() => todas("en_mexico", true)} className="px-2 py-1 rounded border bg-white">
                   Todas en México
@@ -1015,7 +1021,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                     <div className="flex flex-wrap items-center gap-2 mt-2.5">
                       <Interruptor
                         activo={b.abierto}
-                        etiqueta="Abierto"
+                        etiqueta="Con guía"
                         onClick={() => cambiarB(b.clave, { abierto: !b.abierto })}
                       />
                       <Interruptor

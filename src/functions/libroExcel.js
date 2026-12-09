@@ -179,7 +179,7 @@ export async function descargarExcel(ordenes) {
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
   const negrita = (v) => ({ value: v, fontWeight: "bold" });
   const titulos = [
-    "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Finalizada", "Abierto", "En México", "Perfume", "Cliente",
+    "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Finalizada", "Con guía", "En México", "Perfume", "Cliente",
     "USD", "Tipo de cambio", "MXN", "Importación", "Costo total", "Venta", "Ganancia", "%",
     "Paquetería", "Guías", "Rastreo", "Entrega estimada",
   ].map(negrita);
