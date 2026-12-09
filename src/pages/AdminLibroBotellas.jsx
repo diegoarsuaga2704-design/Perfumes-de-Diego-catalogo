@@ -23,6 +23,9 @@ import {
   borrarOrden,
   actualizarBotella,
   guardarBotella,
+  getCajas,
+  guardarCaja,
+  borrarCaja,
   borrarBotella,
   importarLibro,
   costoTotal,
@@ -58,6 +61,7 @@ const fechaTexto = (iso) =>
   iso
     ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })
     : "Sin fecha";
+const formatPrecioDec = (n) => `$${formatPrecio(Number(n) || 0, Number(n) % 1 ? 2 : 0)}`;
 const fechaCorta = (iso) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "2-digit" });
 const aNumero = (v) => {
@@ -108,6 +112,10 @@ export default function AdminLibroBotellas() {
   const [editando, setEditando] = useState(null);
   // Detalle de UNA botella (al tocar el perfume): { ordenId, botellaId }
   const [detalle, setDetalle] = useState(null);
+  // Cajas: paquetes con perfumes de varias órdenes (importación repartida).
+  const [cajas, setCajas] = useState([]);
+  const [editandoCaja, setEditandoCaja] = useState(null);
+  const cargarCajas = () => getCajas().then(setCajas).catch(() => setCajas([]));
   const [importar, setImportar] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
@@ -126,6 +134,7 @@ export default function AdminLibroBotellas() {
   useEffect(() => {
     window.scrollTo(0, 0);
     cargar();
+    cargarCajas();
   }, []);
 
   // ---- Rastreo automático (UPS): fecha estimada y estado del paquete ----
@@ -294,6 +303,7 @@ export default function AdminLibroBotellas() {
         <div className="max-w-5xl mx-auto px-3 sm:px-6 flex gap-1">
           {[
             ["ordenes", "Órdenes"],
+            ["cajas", "Cajas"],
             ["resumen", "Resumen"],
           ].map(([k, t]) => (
             <button
@@ -341,6 +351,15 @@ export default function AdminLibroBotellas() {
               ))}
             </div>
 
+            {!!libro.length && (
+              <button
+                type="button"
+                onClick={() => setEditandoCaja({})}
+                className="w-full mb-3 py-2.5 rounded-lg border-2 border-dashed border-[#A47E3B] text-[#A47E3B] font-semibold text-sm flex items-center justify-center gap-2"
+              >
+                <Package size={18} /> Llegó una caja
+              </button>
+            )}
             {!libro.length && (
               <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
                 Aún no hay órdenes. Toca <b>+</b> para agregar una, o importa tu Excel con el botón{" "}
@@ -386,6 +405,9 @@ export default function AdminLibroBotellas() {
         )}
 
         {!cargando && !error && tab === "resumen" && <Resumen libro={libro} />}
+        {!cargando && !error && tab === "cajas" && (
+          <ListaCajas cajas={cajas} libro={libro} onNueva={() => setEditandoCaja({})} onAbrir={setEditandoCaja} />
+        )}
       </main>
 
       {tab === "ordenes" && !error && (
@@ -398,6 +420,18 @@ export default function AdminLibroBotellas() {
         </button>
       )}
 
+      {editandoCaja && (
+        <EditorCaja
+          inicial={editandoCaja}
+          libro={libro}
+          onCerrar={() => setEditandoCaja(null)}
+          onGuardado={async () => {
+            setEditandoCaja(null);
+            await Promise.all([cargar(), cargarCajas()]);
+          }}
+        />
+      )}
+
       {detalle &&
         (() => {
           const o = libro.find((x) => x.id === detalle.ordenId);
@@ -405,6 +439,8 @@ export default function AdminLibroBotellas() {
           if (!o || !b) return null;
           return (
             <EditorBotella
+              caja={cajas.find((c) => c.id === b.caja_id)}
+              cajaN={b.caja_id ? libro.reduce((n, x) => n + x.botellas.filter((y) => y.caja_id === b.caja_id).length, 0) : 0}
               orden={o}
               botella={b}
               onCerrar={() => setDetalle(null)}
@@ -1410,8 +1446,275 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 
 /* ------------------------------------------------------------------ */
 
+function ListaCajas({ cajas, libro, onNueva, onAbrir }) {
+  const porCaja = useMemo(() => {
+    const m = new Map();
+    for (const o of libro) for (const b of o.botellas) if (b.caja_id) m.set(b.caja_id, (m.get(b.caja_id) || 0) + 1);
+    return m;
+  }, [libro]);
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        onClick={onNueva}
+        className="w-full py-2.5 rounded-lg border-2 border-dashed border-[#A47E3B] text-[#A47E3B] font-semibold text-sm flex items-center justify-center gap-2"
+      >
+        <Package size={18} /> Llegó una caja
+      </button>
+      {!cajas.length && (
+        <p className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
+          Aún no hay cajas. Cuando te llegue un paquete con perfumes de varias órdenes, toca <b>Llegó una caja</b>,
+          marca los perfumes que trajo y escribe lo que costó la importación: se reparte parejo entre todos.
+        </p>
+      )}
+      {cajas.map((c, i) => {
+        const n = porCaja.get(c.id) || 0;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => onAbrir(c)}
+            className={`w-full text-left rounded-xl border shadow-sm p-3 sm:p-4 ${i % 2 ? AMARILLO_ORDEN : "bg-white border-gray-200"}`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-gray-900 flex items-center gap-1.5">
+                  <Package size={16} className="text-[#A47E3B]" /> Caja del {fechaTexto(c.fecha)}
+                </p>
+                {c.notas && <p className="text-xs text-gray-600 truncate">{c.notas}</p>}
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-bold text-gray-900">{$(c.costo)}</p>
+                <p className="text-xs text-gray-500">
+                  {n} perfume{n === 1 ? "" : "s"}
+                  {n ? ` · ${formatPrecioDec(Number(c.costo) / n)} c/u` : ""}
+                </p>
+              </div>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Llegó una caja: marcar los perfumes que trajo y repartir la importación.
+function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
+  const nueva = !inicial.id;
+  const [fecha, setFecha] = useState(inicial.fecha || hoyISO());
+  const [costo, setCosto] = useState(inicial.costo ?? "");
+  const [notas, setNotas] = useState(inicial.notas || "");
+  const [sel, setSel] = useState(() => {
+    const s = new Set();
+    if (inicial.id) for (const o of libro) for (const b of o.botellas) if (b.caja_id === inicial.id) s.add(b.id);
+    return s;
+  });
+  const [busqueda, setBusqueda] = useState("");
+  const [verLlegadas, setVerLlegadas] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+
+  // Perfumes que pueden venir en la caja: los que no han llegado (o ya están en
+  // esta caja). Con "ver también las que ya marcaste en México", también esas.
+  const ordenes = useMemo(() => {
+    const q = normalizarTexto(busqueda.trim());
+    return libro
+      .map((o) => {
+        const coincideOrden = q && normalizarTexto(`${o.proveedor} ${o.orden} ${o.guias}`).includes(q);
+        const botellas = o.botellas.filter((b) => {
+          if (b.caja_id && b.caja_id !== inicial.id) return false;
+          const posible = b.caja_id === inicial.id || (!b.finalizada && (verLlegadas || !b.en_mexico));
+          if (!posible) return false;
+          return !q || coincideOrden || normalizarTexto(`${b.perfume} ${b.cliente}`).includes(q) || sel.has(b.id);
+        });
+        return { ...o, botellas };
+      })
+      .filter((o) => o.botellas.length);
+  }, [libro, busqueda, verLlegadas, inicial.id, sel]);
+
+  const n = sel.size;
+  const total = aNumero(costo) || 0;
+  const porPerfume = n ? total / n : 0;
+
+  const alternar = (ids, marcar) =>
+    setSel((s) => {
+      const x = new Set(s);
+      for (const id of ids) marcar ? x.add(id) : x.delete(id);
+      return x;
+    });
+
+  const guardar = async () => {
+    if (!n) return alert("Marca los perfumes que llegaron en la caja.");
+    setGuardando(true);
+    try {
+      await guardarCaja({ id: inicial.id, fecha, costo: total, notas, botellas: [...sel] });
+      await onGuardado();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar la caja. ¿Ya corriste el SQL de libro-botellas.sql?");
+      setGuardando(false);
+    }
+  };
+
+  const borrar = async () => {
+    setGuardando(true);
+    try {
+      await borrarCaja(inicial.id);
+      await onGuardado();
+    } catch {
+      alert("No se pudo borrar la caja.");
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 flex sm:items-center sm:justify-center">
+      <div className="bg-gray-50 w-full sm:max-w-2xl sm:rounded-xl sm:max-h-[92vh] h-full sm:h-auto flex flex-col">
+        <div className="flex items-center justify-between px-4 py-3 border-b bg-white sm:rounded-t-xl">
+          <h2 className="font-bold text-gray-900 flex items-center gap-2">
+            <Package size={18} className="text-[#A47E3B]" /> {nueva ? "Llegó una caja" : "Editar caja"}
+          </h2>
+          <button onClick={onCerrar} aria-label="Cerrar" className="p-2 -mr-2">
+            <X size={22} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Fecha en que llegó">
+              <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className={INPUT} />
+            </Campo>
+            <Campo etiqueta="Costo de importación de la caja">
+              <input
+                inputMode="decimal"
+                value={costo}
+                onChange={(e) => setCosto(e.target.value)}
+                placeholder="Ej. 3000"
+                className={INPUT}
+              />
+            </Campo>
+            <Campo etiqueta="Notas (guía del casillero, etc.)" className="col-span-2">
+              <input value={notas} onChange={(e) => setNotas(e.target.value)} className={INPUT} />
+            </Campo>
+          </div>
+
+          <div>
+            <p className="font-semibold text-gray-900 mb-2">¿Qué perfumes trajo?</p>
+            <div className="relative">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar perfume, orden, proveedor…"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 text-base sm:text-sm"
+              />
+            </div>
+            <label className="flex items-center gap-2 mt-2 text-xs text-gray-600">
+              <input type="checkbox" checked={verLlegadas} onChange={(e) => setVerLlegadas(e.target.checked)} />
+              Ver también las que ya marqué "En México"
+            </label>
+          </div>
+
+          {!ordenes.length && (
+            <p className="text-sm text-gray-500 text-center py-6">No hay perfumes pendientes de llegar con esa búsqueda.</p>
+          )}
+          <div className="space-y-2">
+            {ordenes.map((o, i) => {
+              const ids = o.botellas.map((b) => b.id);
+              const todas = ids.every((id) => sel.has(id));
+              const algunas = !todas && ids.some((id) => sel.has(id));
+              return (
+                <div key={o.id} className={`rounded-lg border ${i % 2 ? AMARILLO_ORDEN : "bg-white border-gray-200"}`}>
+                  <label className="flex items-center gap-3 px-3 py-2.5 border-b border-black/10 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={todas}
+                      ref={(el) => el && (el.indeterminate = algunas)}
+                      onChange={() => alternar(ids, !todas)}
+                      className="w-5 h-5 accent-[#A47E3B]"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-gray-900 truncate">
+                        {o.proveedor || "Sin proveedor"}
+                        {o.orden ? <span className="font-normal text-gray-500"> · #{o.orden}</span> : null}
+                      </span>
+                      <span className="block text-xs text-gray-500">
+                        {fechaTexto(o.fecha)} · {ids.length} perfume{ids.length === 1 ? "" : "s"}
+                      </span>
+                    </span>
+                  </label>
+                  <ul className="divide-y divide-black/5">
+                    {o.botellas.map((b) => (
+                      <li key={b.id}>
+                        <label className="flex items-center gap-3 px-3 py-2 pl-6 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={sel.has(b.id)}
+                            onChange={() => alternar([b.id], !sel.has(b.id))}
+                            className="w-5 h-5 accent-[#A47E3B]"
+                          />
+                          <span className="min-w-0 text-sm text-gray-900 flex-1">
+                            {b.perfume}
+                            {b.cliente && <span className="text-xs text-gray-500"> · {b.cliente}</span>}
+                          </span>
+                          {sel.has(b.id) && n > 0 && (
+                            <span className="text-xs text-gray-500 shrink-0">{formatPrecioDec(porPerfume)}</span>
+                          )}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+
+          {!nueva && (
+            <div className="pt-2">
+              {confirmarBorrar ? (
+                <div className="flex items-center gap-2 text-sm">
+                  <span>¿Borrar la caja? Sus perfumes se quedan sin esta importación.</span>
+                  <button onClick={borrar} className="px-3 py-1.5 rounded bg-red-600 text-white">
+                    Sí
+                  </button>
+                  <button onClick={() => setConfirmarBorrar(false)} className="px-3 py-1.5 rounded border">
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmarBorrar(true)} className="text-sm text-red-600 underline">
+                  Borrar esta caja
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
+          <p className="text-sm text-gray-700 mb-2 text-center">
+            {n ? (
+              <>
+                {$(total)} ÷ {n} perfume{n === 1 ? "" : "s"} = <b>{formatPrecioDec(porPerfume)} cada uno</b>
+              </>
+            ) : (
+              "Marca los perfumes que llegaron"
+            )}
+          </p>
+          <button
+            onClick={guardar}
+            disabled={guardando || !n}
+            className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-50"
+          >
+            {guardando ? "Guardando…" : "Repartir y marcar En México"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Detalle de UNA botella de una orden (se abre al tocar el perfume).
-function EditorBotella({ orden, botella, onCerrar, onAbrirOrden, onGuardada, onBorrada }) {
+function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, onGuardada, onBorrada }) {
   const tc = Number(orden.tipo_cambio) || null;
   const [b, setB] = useState(() => ({
     ...botella,
@@ -1589,6 +1892,13 @@ function EditorBotella({ orden, botella, onCerrar, onAbrirOrden, onGuardada, onB
             </div>
           </fieldset>
 
+          {caja && (
+            <p className="text-xs text-gray-600 bg-white border border-gray-200 rounded-md px-3 py-2 flex items-center gap-1.5">
+              <Package size={14} className="text-[#A47E3B]" />
+              Llegó en la caja del {fechaTexto(caja.fecha)}: {$(caja.costo)} entre {cajaN} perfumes
+              {caja.notas ? ` · ${caja.notas}` : ""}
+            </p>
+          )}
           <GuiasLinks orden={orden} solo={guiasDeBotella(orden, b)} />
 
           <div className="flex items-center justify-between pt-1">

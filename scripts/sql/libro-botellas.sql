@@ -105,6 +105,87 @@ alter table public.libro_botellas add column if not exists guia text;
 --   "estado": "...", "entregado": false, "actualizado": "..." } }
 alter table public.libro_ordenes add column if not exists entregas jsonb not null default '{}'::jsonb;
 
+-- Cajas: un paquete que te llega con perfumes de varias órdenes. Su costo
+-- de importación se reparte parejo entre los perfumes que trajo.
+create table if not exists public.libro_cajas (
+  id bigint generated always as identity primary key,
+  fecha date not null default ((now() at time zone 'America/Mexico_City')::date),
+  costo numeric not null default 0,
+  notas text not null default '',
+  created_at timestamptz not null default now()
+);
+alter table public.libro_cajas enable row level security;
+drop policy if exists "libro_cajas admin" on public.libro_cajas;
+create policy "libro_cajas admin" on public.libro_cajas
+  for all to authenticated
+  using (exists (select 1 from public.admin_users a where a.user_id = auth.uid()))
+  with check (exists (select 1 from public.admin_users a where a.user_id = auth.uid()));
+
+alter table public.libro_botellas
+  add column if not exists caja_id bigint references public.libro_cajas(id) on delete set null;
+create index if not exists libro_botellas_caja_idx on public.libro_botellas(caja_id);
+
+-- Guarda una caja (nueva o editada) con sus botellas, en una sola operación:
+--   · a cada botella le pone importación = costo ÷ número de perfumes,
+--     "En México" y "Con guía"
+--   · las que se quitaron de la caja quedan sin caja y sin esa importación
+create or replace function public.libro_guardar_caja(
+  p_id bigint, p_fecha date, p_costo numeric, p_notas text, p_botellas bigint[]
+)
+returns bigint
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  caja bigint := p_id;
+  n int := coalesce(array_length(p_botellas, 1), 0);
+begin
+  if not exists (select 1 from admin_users a where a.user_id = auth.uid()) then
+    raise exception 'Solo el admin puede guardar cajas';
+  end if;
+  if caja is null then
+    insert into libro_cajas (fecha, costo, notas)
+    values (coalesce(p_fecha, (now() at time zone 'America/Mexico_City')::date), coalesce(p_costo, 0), coalesce(p_notas, ''))
+    returning id into caja;
+  else
+    update libro_cajas set fecha = coalesce(p_fecha, fecha), costo = coalesce(p_costo, 0), notas = coalesce(p_notas, '')
+     where id = caja;
+  end if;
+
+  update libro_botellas set caja_id = null, importacion = null
+   where caja_id = caja and not (id = any(coalesce(p_botellas, '{}')));
+
+  if n > 0 then
+    update libro_botellas
+       set caja_id = caja,
+           importacion = round(coalesce(p_costo, 0) / n, 2),
+           en_mexico = true,
+           abierto = true
+     where id = any(p_botellas);
+  end if;
+  return caja;
+end;
+$$;
+grant execute on function public.libro_guardar_caja(bigint, date, numeric, text, bigint[]) to authenticated;
+
+-- Borra una caja: sus botellas quedan sin caja y sin esa importación.
+create or replace function public.libro_borrar_caja(p_id bigint)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from admin_users a where a.user_id = auth.uid()) then
+    raise exception 'Solo el admin puede borrar cajas';
+  end if;
+  update libro_botellas set caja_id = null, importacion = null where caja_id = p_id;
+  delete from libro_cajas where id = p_id;
+end;
+$$;
+grant execute on function public.libro_borrar_caja(bigint) to authenticated;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio y entrega estimada capturados en la página, reconociendo cada orden por
@@ -116,7 +197,8 @@ alter table public.libro_ordenes add column if not exists entregas jsonb not nul
 --   · estaba en stock y ahora trae cliente → se vendió entre importaciones:
 --     fecha de hoy
 --   · botella nueva (primera importación u orden nueva) → fecha de la orden
--- También se conserva la guía asignada a cada botella en la página.
+-- También se conserva la guía asignada a cada botella en la página y la caja
+-- en que llegó (con la importación que le tocó de esa caja).
 create or replace function public.libro_importar(p_ordenes jsonb)
 returns int
 language plpgsql
@@ -147,7 +229,7 @@ begin
     select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
              || '|' || lower(btrim(b.perfume))
              || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
-           b.cliente, b.fecha_venta, b.finalizada, b.guia
+           b.cliente, b.fecha_venta, b.finalizada, b.guia, b.caja_id, b.importacion
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
 
@@ -178,14 +260,21 @@ begin
        and g.clave = lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '');
 
     insert into libro_botellas
-      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, guia, fecha_venta)
+      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, guia, caja_id, fecha_venta)
     select nueva_id,
            x.perfume,
            x.cliente,
-           x.costo_usd, x.costo_mxn, x.importacion, x.venta, x.abierto, x.en_mexico, x.posicion,
+           x.costo_usd, x.costo_mxn,
+           -- Si llegó en una caja de la página, su importación es la de la caja.
+           case when a.caja_id is not null then a.importacion else x.importacion end,
+           x.venta,
+           x.abierto or a.caja_id is not null,
+           x.en_mexico or a.caja_id is not null,
+           x.posicion,
            -- Finalizada si está en verde en el Excel o ya se finalizó en la página.
            x.finalizada or coalesce(a.finalizada, false),
            a.guia, -- la guía que se le asignó en la página
+           a.caja_id, -- la caja en que llegó
 
            case
              when btrim(x.cliente) = '' then null

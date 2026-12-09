@@ -188,7 +188,7 @@ export async function tipoCambioDelDia(fecha) {
 // ---------- Base de datos ----------
 
 const COLS_BOTELLA =
-  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta, finalizada, guia";
+  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta, finalizada, guia, caja_id";
 
 /** Todas las órdenes con sus botellas, de la más nueva a la más vieja. */
 export async function getLibro() {
@@ -362,4 +362,38 @@ export async function importarLibro(ordenes) {
   const { data, error } = await supabase.rpc("libro_importar", { p_ordenes: ordenes });
   if (error) throw error;
   return data;
+}
+
+// ---------- Cajas (paquetes con perfumes de varias órdenes) ----------
+
+/** Todas las cajas, de la más nueva a la más vieja. */
+export async function getCajas() {
+  const { data, error } = await supabase
+    .from("libro_cajas")
+    .select("*")
+    .order("fecha", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+/**
+ * Guarda una caja con sus botellas: reparte el costo parejo entre ellas y las
+ * marca En México / Con guía (todo en Supabase, en una sola operación).
+ */
+export async function guardarCaja({ id, fecha, costo, notas, botellas }) {
+  const { data, error } = await supabase.rpc("libro_guardar_caja", {
+    p_id: id || null,
+    p_fecha: fecha || null,
+    p_costo: Number(costo) || 0,
+    p_notas: notas || "",
+    p_botellas: botellas,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function borrarCaja(id) {
+  const { error } = await supabase.rpc("libro_borrar_caja", { p_id: id });
+  if (error) throw error;
 }
