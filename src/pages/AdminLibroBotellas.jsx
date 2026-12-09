@@ -520,6 +520,19 @@ function EstadoRastreo({ orden, guias, onRastrear, rastreando }) {
 function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
   const g = ganancia(b);
   const stock = enStock(b);
+  // Escribir el cliente directo en la tarjeta (botón Cliente).
+  const [editandoCliente, setEditandoCliente] = useState(false);
+  const [cliente, setCliente] = useState(b.cliente || "");
+  const guardarCliente = () => {
+    const nuevo = cliente.trim();
+    setEditandoCliente(false);
+    if (nuevo === (b.cliente || "").trim()) return;
+    // Con cliente se vendió hoy (Supabase pone la fecha); sin cliente vuelve a stock.
+    onCambiarBotella(b.id, {
+      cliente: nuevo,
+      fecha_venta: nuevo ? b.fecha_venta || new Date().toLocaleDateString("en-CA") : null,
+    });
+  };
   return (
     <li
       className={`px-3 sm:px-4 py-2.5 ${b.finalizada ? "bg-[#EEF6EA]" : stock && resaltarStock ? "bg-red-50" : ""}`}
@@ -527,10 +540,12 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
-          <p className={`text-xs ${stock ? "text-red-600 font-semibold" : "text-gray-600"}`}>
-            {stock ? "En stock (sin cliente)" : b.cliente}
-            {!stock && b.fecha_venta && <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>}
-          </p>
+          {!stock && (
+            <p className="text-xs text-gray-600">
+              {b.cliente}
+              {b.fecha_venta && <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>}
+            </p>
+          )}
         </div>
         <div className="text-right shrink-0 text-xs text-gray-600">
           {b.venta ? <p className="text-sm font-semibold text-gray-900">{$(b.venta)}</p> : null}
@@ -552,6 +567,15 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
             etiqueta="En México"
             onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
           />
+          {/* Rojo = sin cliente (stock) · verde = ya tiene cliente. Al tocarlo se escribe. */}
+          <Interruptor
+            activo={!stock}
+            etiqueta="Cliente"
+            onClick={() => {
+              setCliente(b.cliente || "");
+              setEditandoCliente(true);
+            }}
+          />
           {!stock && (
             <button
               type="button"
@@ -566,13 +590,42 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
           )}
         </div>
       )}
+      {editandoCliente && (
+        <form
+          className="flex gap-2 mt-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            guardarCliente();
+          }}
+        >
+          <input
+            autoFocus
+            list="libro-clientes"
+            value={cliente}
+            onChange={(e) => setCliente(e.target.value)}
+            placeholder="Nombre del cliente (vacío = stock)"
+            className="flex-1 min-w-0 border border-gray-300 rounded-md px-2.5 py-1.5 text-base sm:text-sm focus:ring-2 focus:ring-[#A47E3B] focus:outline-none"
+          />
+          <button type="submit" className="px-3 py-1.5 rounded-md bg-[#A47E3B] text-white text-sm font-semibold">
+            Guardar
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditandoCliente(false)}
+            aria-label="Cancelar"
+            className="px-2 py-1.5 rounded-md border border-gray-300 text-gray-600"
+          >
+            <X size={16} />
+          </button>
+        </form>
+      )}
     </li>
   );
 }
 
 // Como en tu Excel: las órdenes se intercalan blanco / amarillo muy claro para
 // distinguir dónde termina una y empieza otra.
-const AMARILLO_ORDEN = "bg-[#FFF9E6] border-[#F3E3B0]";
+const AMARILLO_ORDEN = "bg-[#FFF3D1] border-[#EBD597]";
 
 function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando, amarilla }) {
   const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
@@ -587,7 +640,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
       <button
         type="button"
         onClick={onEditar}
-        className={`w-full text-left p-3 sm:p-4 ${amarilla ? "hover:bg-[#FFF3CF]" : "hover:bg-gray-50"}`}
+        className={`w-full text-left p-3 sm:p-4 ${amarilla ? "hover:bg-[#FFEDBD]" : "hover:bg-gray-50"}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
