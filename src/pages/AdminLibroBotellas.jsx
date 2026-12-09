@@ -72,6 +72,18 @@ const FILTROS = [
   ["sin_guia", "Sin guía"],
 ];
 
+/**
+ * Si buscas un perfume o cliente, solo se muestran esas botellas de cada
+ * orden (no la orden completa). Si lo que coincide es la orden (proveedor,
+ * número, guía, notas), se muestran todas. null = mostrar todas.
+ */
+function botellasQueCoinciden(o, q) {
+  if (!q) return null;
+  if (normalizarTexto([o.proveedor, o.orden, o.guias, o.notas].join(" ")).includes(q)) return null;
+  const ids = o.botellas.filter((b) => normalizarTexto(`${b.perfume} ${b.cliente}`).includes(q)).map((b) => b.id);
+  return ids.length ? new Set(ids) : null;
+}
+
 function textoBusqueda(o) {
   return normalizarTexto(
     [o.proveedor, o.orden, o.guias, o.notas, ...o.botellas.flatMap((b) => [b.perfume, b.cliente])].join(" "),
@@ -332,7 +344,11 @@ export default function AdminLibroBotellas() {
             {!!libro.length && (
               <p className="text-xs text-gray-500 mb-2">
                 {filtradas.length} orden{filtradas.length === 1 ? "" : "es"} ·{" "}
-                {filtradas.reduce((s, o) => s + o.botellas.length, 0)} botellas
+                {filtradas.reduce((s, o) => {
+                  const solo = botellasQueCoinciden(o, normalizarTexto(busqueda.trim()));
+                  return s + (solo ? solo.size : o.botellas.length);
+                }, 0)}{" "}
+                botellas
               </p>
             )}
 
@@ -340,7 +356,8 @@ export default function AdminLibroBotellas() {
               {filtradas.slice(0, limite).map((o, i) => (
                 <OrdenCard
                   amarilla={i % 2 === 1}
-                  key={o.id}
+                  solo={botellasQueCoinciden(o, normalizarTexto(busqueda.trim()))}
+                  key={`${o.id}-${busqueda}`}
                   orden={o}
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
@@ -629,7 +646,11 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
 // distinguir dónde termina una y empieza otra.
 const AMARILLO_ORDEN = "bg-[#FFF3D1] border-[#EBD597]";
 
-function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando, amarilla }) {
+function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando, amarilla, solo }) {
+  // Búsqueda por perfume/cliente: solo esas botellas, con opción de ver todas.
+  const [verTodas, setVerTodas] = useState(false);
+  const filtrando = !!solo && solo.size < orden.botellas.length && !verTodas;
+  const botellasVisibles = filtrando ? orden.botellas.filter((b) => solo.has(b.id)) : orden.botellas;
   const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
   const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
@@ -665,8 +686,16 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
           )}
         </div>
       </button>
+      {filtrando && (
+        <p className="px-3 sm:px-4 -mt-1 mb-1 text-xs text-gray-500">
+          Mostrando {botellasVisibles.length} de {orden.botellas.length} botellas ·{" "}
+          <button type="button" onClick={() => setVerTodas(true)} className="text-[#A47E3B] font-semibold underline">
+            Ver todas
+          </button>
+        </p>
+      )}
       {(() => {
-        const grupos = gruposPorGuia(orden);
+        const grupos = gruposPorGuia({ ...orden, botellas: botellasVisibles });
         const varios = grupos.length > 1;
         const sinGuias = !listaGuias(orden.guias).length;
         return grupos.map((grupo, gi) => (
