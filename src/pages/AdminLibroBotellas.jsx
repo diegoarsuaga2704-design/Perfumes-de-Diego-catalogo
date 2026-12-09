@@ -696,7 +696,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
                 )
               )}
             </div>
-            <ul className="divide-y divide-gray-100 mt-2">
+            <ul className="divide-y divide-black/10 border-t border-black/10 mt-2.5">
               {grupo.botellas.map((b) => (
                 <BotellaFila
                   key={b.id}
