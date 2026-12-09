@@ -1,7 +1,7 @@
 // Importar el libro desde tu Excel (hoja "Pedidos Botellas") y descargarlo
 // como Excel. Las librerías se cargan solo al usar estos botones, para no
 // hacer más pesada la tienda.
-import { costoTotal, ganancia, margen, guiasDeOrden } from "./libroBotellas";
+import { costoTotal, ganancia, margen, guiasDeOrden, fechaVentaDe, enStock } from "./libroBotellas";
 import { resumenPorMes } from "./libroResumen";
 
 const texto = (v) => (v === null || v === undefined ? "" : String(v).trim());
@@ -121,7 +121,7 @@ export async function descargarExcel(ordenes) {
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
   const negrita = (v) => ({ value: v, fontWeight: "bold" });
   const titulos = [
-    "Proveedor", "Orden", "Fecha", "Abierto", "En México", "Perfume", "Cliente",
+    "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Abierto", "En México", "Perfume", "Cliente",
     "USD", "Tipo de cambio", "MXN", "Importación", "Costo total", "Venta", "Ganancia", "%",
     "Paquetería", "Guías", "Rastreo",
   ].map(negrita);
@@ -145,6 +145,9 @@ export async function descargarExcel(ordenes) {
         o.proveedor || null,
         o.orden || null,
         fechaCorta(o.fecha) ? { value: fechaCorta(o.fecha), type: Date, format: "dd/mm/yyyy" } : null,
+        !enStock(b) && fechaVentaDe(b, o)
+          ? { value: fechaCorta(fechaVentaDe(b, o)), type: Date, format: "dd/mm/yyyy" }
+          : null,
         b.abierto ? "YES" : "NO",
         b.en_mexico ? "YES" : "NO",
         b.perfume || null,
@@ -166,14 +169,14 @@ export async function descargarExcel(ordenes) {
 
   const meses = resumenPorMes(ordenes);
   const resumen = [
-    ["Mes", "Botellas", "Vendidas", "Costo", "Venta", "Ganancia"].map(negrita),
+    ["Mes", "Compradas", "Vendidas", "Costo de lo vendido", "Venta", "Ganancia"].map(negrita),
     ...meses.map((m) => [m.etiqueta, m.botellas, m.vendidas, m.costo, m.venta, m.ganancia]),
   ];
 
   const hoy = new Date().toISOString().slice(0, 10);
   await writeXlsxFile(
     [
-      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26].map((width) => ({ width })) },
+      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 12, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26].map((width) => ({ width })) },
       { sheet: "Resumen por mes", data: resumen, stickyRowsCount: 1, columns: [18, 10, 10, 12, 12, 12].map((width) => ({ width })) },
     ],
   ).toFile(`pedidos-botellas-${hoy}.xlsx`);

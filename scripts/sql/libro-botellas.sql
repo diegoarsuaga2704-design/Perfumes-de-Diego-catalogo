@@ -54,10 +54,48 @@ create policy "libro_botellas admin" on public.libro_botellas
   using (exists (select 1 from public.admin_users a where a.user_id = auth.uid()))
   with check (exists (select 1 from public.admin_users a where a.user_id = auth.uid()));
 
+-- Fecha de VENTA de cada botella (distinta a la fecha de compra de la orden).
+-- Se pone sola el día en que se le escribe cliente a la botella; si se le
+-- quita el cliente, se borra. Se puede corregir a mano desde la página.
+alter table public.libro_botellas add column if not exists fecha_venta date;
+
+create or replace function public.libro_botellas_fecha_venta()
+returns trigger
+language plpgsql
+as $$
+begin
+  if btrim(coalesce(new.cliente, '')) = '' then
+    new.fecha_venta := null;
+  elsif new.fecha_venta is null then
+    new.fecha_venta := (now() at time zone 'America/Mexico_City')::date;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists libro_botellas_fecha_venta on public.libro_botellas;
+create trigger libro_botellas_fecha_venta
+  before insert or update on public.libro_botellas
+  for each row execute function public.libro_botellas_fecha_venta();
+
+-- Botellas que ya tenían cliente antes de existir esta columna: se toma la
+-- fecha de la orden (lo mismo que hacía el Excel). Se pueden corregir a mano.
+update public.libro_botellas b
+   set fecha_venta = coalesce(o.fecha, b.created_at::date)
+  from public.libro_ordenes o
+ where o.id = b.orden_id
+   and btrim(b.cliente) <> ''
+   and b.fecha_venta is null;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio capturados en la página, reconociendo cada orden por
 -- proveedor + número de orden + fecha.
+-- Fecha de venta de cada botella (el Excel no la tiene):
+--   · ya tenía cliente en la página  → conserva su fecha de venta
+--   · estaba en stock y ahora trae cliente → se vendió entre importaciones:
+--     fecha de hoy
+--   · botella nueva (primera importación u orden nueva) → fecha de la orden
 create or replace function public.libro_importar(p_ordenes jsonb)
 returns int
 language plpgsql
@@ -78,6 +116,17 @@ begin
            guias, paqueteria, notas, tipo_cambio
     from libro_ordenes
     where guias <> '' or paqueteria is not null or notas <> '';
+
+  -- Botellas de antes, para conservar su fecha de venta. Se reconocen por
+  -- orden + perfume + cuál de ellas es (si la orden trae el mismo perfume
+  -- varias veces).
+  create temp table _libro_botellas_antes on commit drop as
+    select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
+             || '|' || lower(btrim(b.perfume))
+             || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
+           b.cliente, b.fecha_venta
+    from libro_botellas b
+    join libro_ordenes o on o.id = b.orden_id;
 
   delete from libro_ordenes where id is not null;
 
@@ -101,18 +150,33 @@ begin
        and g.clave = lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '');
 
     insert into libro_botellas
-      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion)
+      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, fecha_venta)
     select nueva_id,
-           coalesce(b->>'perfume', ''),
-           coalesce(b->>'cliente', ''),
-           nullif(b->>'costo_usd', '')::numeric,
-           nullif(b->>'costo_mxn', '')::numeric,
-           nullif(b->>'importacion', '')::numeric,
-           nullif(b->>'venta', '')::numeric,
-           coalesce((b->>'abierto')::boolean, false),
-           coalesce((b->>'en_mexico')::boolean, false),
-           (n - 1)::int
-    from jsonb_array_elements(o->'botellas') with ordinality as t(b, n);
+           x.perfume,
+           x.cliente,
+           x.costo_usd, x.costo_mxn, x.importacion, x.venta, x.abierto, x.en_mexico, x.posicion,
+           case
+             when btrim(x.cliente) = '' then null
+             when a.clave is null then coalesce(nullif(o->>'fecha', '')::date, (now() at time zone 'America/Mexico_City')::date)
+             when btrim(a.cliente) <> '' then coalesce(a.fecha_venta, nullif(o->>'fecha', '')::date)
+             else (now() at time zone 'America/Mexico_City')::date
+           end
+    from (
+      select coalesce(b->>'perfume', '') as perfume,
+             coalesce(b->>'cliente', '') as cliente,
+             nullif(b->>'costo_usd', '')::numeric as costo_usd,
+             nullif(b->>'costo_mxn', '')::numeric as costo_mxn,
+             nullif(b->>'importacion', '')::numeric as importacion,
+             nullif(b->>'venta', '')::numeric as venta,
+             coalesce((b->>'abierto')::boolean, false) as abierto,
+             coalesce((b->>'en_mexico')::boolean, false) as en_mexico,
+             (n - 1)::int as posicion,
+             lower(regexp_replace(coalesce(o->>'proveedor', ''), '\s', '', 'g')) || '|' || lower(coalesce(o->>'orden', '')) || '|' || coalesce(nullif(o->>'fecha', ''), '')
+               || '|' || lower(btrim(coalesce(b->>'perfume', '')))
+               || '|' || row_number() over (partition by lower(btrim(coalesce(b->>'perfume', ''))) order by n) as clave
+      from jsonb_array_elements(o->'botellas') with ordinality as t(b, n)
+    ) x
+    left join _libro_botellas_antes a on a.clave = x.clave;
 
     total := total + jsonb_array_length(o->'botellas');
   end loop;
@@ -126,3 +190,4 @@ grant execute on function public.libro_importar(jsonb) to authenticated;
 -- Verificación:
 -- select count(*) as ordenes from libro_ordenes;
 -- select count(*) as botellas from libro_botellas;
+-- select count(*) as vendidas_sin_fecha from libro_botellas where cliente <> '' and fecha_venta is null;  -- debe ser 0

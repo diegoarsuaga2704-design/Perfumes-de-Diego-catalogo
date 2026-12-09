@@ -45,6 +45,8 @@ const fechaTexto = (iso) =>
   iso
     ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })
     : "Sin fecha";
+const fechaCorta = (iso) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "2-digit" });
 const aNumero = (v) => {
   if (v === "" || v === null || v === undefined) return null;
   const n = Number(String(v).replace(/[$,\s]/g, ""));
@@ -408,6 +410,9 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
                   <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
                   <p className={`text-xs ${stock ? "text-red-600 font-semibold" : "text-gray-600"}`}>
                     {stock ? "En stock (sin cliente)" : b.cliente}
+                    {!stock && b.fecha_venta && (
+                      <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>
+                    )}
                   </p>
                 </div>
                 <div className="text-right shrink-0 text-xs text-gray-600">
@@ -761,10 +766,27 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         <input
                           list="libro-clientes"
                           value={b.cliente}
-                          onChange={(e) => cambiarB(b.clave, { cliente: e.target.value })}
+                          onChange={(e) => {
+                            const cliente = e.target.value;
+                            // Al ponerle cliente, se vendió hoy (se puede corregir abajo).
+                            cambiarB(b.clave, {
+                              cliente,
+                              fecha_venta: cliente.trim() ? b.fecha_venta || hoyISO() : "",
+                            });
+                          }}
                           className={INPUT}
                         />
                       </Campo>
+                      {b.cliente.trim() && (
+                        <Campo etiqueta="Fecha de venta" className="col-span-2">
+                          <input
+                            type="date"
+                            value={b.fecha_venta || ""}
+                            onChange={(e) => cambiarB(b.clave, { fecha_venta: e.target.value })}
+                            className={INPUT}
+                          />
+                        </Campo>
+                      )}
                       <Campo etiqueta="Costo en dólares">
                         <input
                           inputMode="decimal"
@@ -963,6 +985,7 @@ function Resumen({ libro }) {
             <tr>
               <th className="text-left px-3 py-2">Mes</th>
               <th className="text-right px-2 py-2">Vendidas</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Compradas</th>
               <th className="text-right px-2 py-2 hidden sm:table-cell">Costo</th>
               <th className="text-right px-2 py-2 hidden sm:table-cell">Venta</th>
               <th className="text-right px-3 py-2">Ganancia</th>
@@ -972,10 +995,8 @@ function Resumen({ libro }) {
             {delAnio.map((m) => (
               <tr key={m.clave}>
                 <td className="px-3 py-2.5">{m.etiqueta.split(" ")[0]}</td>
-                <td className="text-right px-2 text-gray-600">
-                  {m.vendidas}
-                  <span className="text-gray-400">/{m.botellas}</span>
-                </td>
+                <td className="text-right px-2 text-gray-600">{m.vendidas}</td>
+                <td className="text-right px-2 text-gray-400 hidden sm:table-cell">{m.botellas}</td>
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.costo)}</td>
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.venta)}</td>
                 <td className="text-right px-3 font-semibold text-green-700">
@@ -986,6 +1007,7 @@ function Resumen({ libro }) {
             <tr className="bg-gray-50 font-bold">
               <td className="px-3 py-2.5">Total {anio}</td>
               <td className="text-right px-2">{total.vendidas}</td>
+              <td className="text-right px-2 hidden sm:table-cell">{total.botellas}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.costo)}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.venta)}</td>
               <td className="text-right px-3 text-green-700">{$(total.ganancia)}</td>
@@ -994,8 +1016,9 @@ function Resumen({ libro }) {
         </table>
       </div>
       <p className="text-xs text-gray-500">
-        Cada botella cuenta en el mes de la fecha de su orden. Vendidas = con cliente; las de stock no suman
-        ganancia hasta que les pongas cliente.
+        Cada venta cuenta en el mes en que se vendió: el día que le pusiste cliente a la botella (puedes
+        corregirlo en la orden). Las de stock no suman ganancia hasta que tengan cliente. Compradas = botellas
+        de órdenes de ese mes.
       </p>
     </div>
   );

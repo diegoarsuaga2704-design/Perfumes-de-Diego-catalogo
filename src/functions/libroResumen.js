@@ -1,4 +1,4 @@
-import { costoTotal, ganancia, enStock } from "./libroBotellas";
+import { costoTotal, ganancia, enStock, fechaVentaDe } from "./libroBotellas";
 
 const MESES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -6,26 +6,29 @@ const MESES = [
 ];
 
 /**
- * Totales por mes, según la FECHA de cada orden (no por rangos de filas, que
- * en el Excel se enciman y cuentan ventas dos veces).
- *   botellas: compradas ese mes
- *   vendidas: con cliente
- *   costo / venta / ganancia: solo de las vendidas (las de stock van aparte)
+ * Totales por mes.
+ *   botellas: compradas ese mes (por la fecha de la orden)
+ *   vendidas / costo / venta / ganancia: por la FECHA DE VENTA de cada
+ *   botella (el día que se le puso cliente), no por la de compra. Una botella
+ *   comprada en octubre y vendida en diciembre cuenta en diciembre.
  */
 export function resumenPorMes(ordenes) {
   const meses = new Map();
-  for (const o of ordenes) {
-    if (!o.fecha) continue;
-    const [anio, mes] = o.fecha.split("-").map(Number);
+  const mesDe = (iso) => {
+    const [anio, mes] = iso.split("-").map(Number);
     const clave = `${anio}-${String(mes).padStart(2, "0")}`;
     if (!meses.has(clave))
       meses.set(clave, { clave, anio, mes, etiqueta: `${MESES[mes - 1]} ${anio}`, botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0 });
-    const m = meses.get(clave);
+    return meses.get(clave);
+  };
+  for (const o of ordenes) {
     for (const b of o.botellas) {
-      m.botellas++;
+      if (o.fecha) mesDe(o.fecha).botellas++;
       if (enStock(b)) continue;
       const g = ganancia(b);
-      if (g === null) continue;
+      const fv = fechaVentaDe(b, o);
+      if (g === null || !fv) continue;
+      const m = mesDe(fv);
       m.vendidas++;
       m.costo += costoTotal(b);
       m.venta += Number(b.venta) || 0;

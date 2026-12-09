@@ -30,6 +30,9 @@ export function margen(b) {
   return (g / num(b.costo_mxn)) * 100;
 }
 
+/** Mes en que cuenta la venta: su fecha de venta (o la de la orden si no tiene). */
+export const fechaVentaDe = (b, orden) => b.fecha_venta || orden?.fecha || null;
+
 /** Sin cliente = en stock (en el Excel salía en rojo). */
 export const enStock = (b) => !String(b.cliente || "").trim();
 
@@ -138,7 +141,7 @@ export async function tipoCambioDelDia(fecha) {
 // ---------- Base de datos ----------
 
 const COLS_BOTELLA =
-  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion";
+  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta";
 
 /** Todas las órdenes con sus botellas, de la más nueva a la más vieja. */
 export async function getLibro() {
@@ -196,6 +199,9 @@ const filaBotella = (b, ordenId, posicion) => ({
   en_mexico: !!b.en_mexico,
   notas: String(b.notas || ""),
   posicion,
+  // Fecha en que se vendió (se puso cliente). Vacía = la pone Supabase con la
+  // fecha de hoy; sin cliente se borra.
+  fecha_venta: String(b.cliente || "").trim() ? b.fecha_venta || null : null,
 });
 
 /**
