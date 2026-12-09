@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Package,
   Copy,
+  ChevronRight,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -597,7 +598,10 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
         className="w-full flex items-start justify-between gap-3 text-left rounded-md -mx-1 px-1 hover:bg-black/5"
       >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-gray-900 underline decoration-black/20 underline-offset-2">{b.perfume}</p>
+          <p className="text-sm font-medium text-gray-900 flex items-center gap-0.5">
+            <span className="underline decoration-black/20 underline-offset-2">{b.perfume}</span>
+            <ChevronRight size={15} className="shrink-0 text-[#A47E3B]" />
+          </p>
           {!stock && (
             <p className="text-xs text-gray-600">
               {b.cliente}
