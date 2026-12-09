@@ -1,4 +1,5 @@
 import supabase from "../services/supabase";
+import { listaGuias, detectarPaqueteria } from "./paqueterias";
 
 // Libro de pedidos de botellas (lo que antes estaba en la hoja "Pedidos
 // Botellas" del Excel). Una ORDEN es una compra a un proveedor (con su
@@ -37,75 +38,8 @@ export const fechaVentaDe = (b, orden) => b.fecha_venta || orden?.fecha || null;
 export const enStock = (b) => !String(b.cliente || "").trim();
 
 // ---------- Paqueterías y links de rastreo ----------
-
-const rastreo17 = (n) => `https://t.17track.net/es#nums=${encodeURIComponent(n)}`;
-
-export const PAQUETERIAS = {
-  DHL: {
-    nombre: "DHL",
-    color: "bg-yellow-300 text-red-700",
-    url: (n) => `https://www.dhl.com/mx-es/home/rastreo.html?tracking-id=${encodeURIComponent(n)}&submit=1`,
-  },
-  UPS: {
-    nombre: "UPS",
-    color: "bg-amber-900 text-amber-200",
-    url: (n) => `https://www.ups.com/track?loc=es_MX&tracknum=${encodeURIComponent(n)}`,
-  },
-  USPS: {
-    nombre: "USPS",
-    color: "bg-blue-800 text-white",
-    url: (n) => `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`,
-  },
-  FEDEX: {
-    nombre: "FedEx",
-    color: "bg-purple-700 text-orange-300",
-    url: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`,
-  },
-  ESTAFETA: { nombre: "Estafeta", color: "bg-red-600 text-yellow-200", url: rastreo17 },
-  CORREOS: { nombre: "Correos de México", color: "bg-pink-700 text-white", url: rastreo17 },
-  OTRA: { nombre: "Otra", color: "bg-gray-600 text-white", url: rastreo17 },
-};
-
-/** Adivina la paquetería por el formato del número (o por el link). */
-export function detectarPaqueteria(guia) {
-  const t = String(guia || "").trim();
-  if (!t) return null;
-  if (/^https?:\/\//i.test(t)) {
-    const h = t.toLowerCase();
-    if (h.includes("dhl")) return "DHL";
-    if (h.includes("ups.com")) return "UPS";
-    if (h.includes("usps")) return "USPS";
-    if (h.includes("fedex")) return "FEDEX";
-    if (h.includes("estafeta")) return "ESTAFETA";
-    return null;
-  }
-  const s = t.replace(/[\s-]/g, "").toUpperCase();
-  if (/^1Z[0-9A-Z]{16}$/.test(s)) return "UPS";
-  if (/^9[2-5]\d{18,24}$/.test(s) || /^[A-Z]{2}\d{9}US$/.test(s)) return "USPS";
-  if (/^\d{10}$/.test(s) || /^(JJD|JVGL|GM|LX|RX)\w+$/.test(s)) return "DHL";
-  if (/^(\d{12}|\d{15}|\d{20}|96\d{20})$/.test(s)) return "FEDEX";
-  if (/^[A-Z]{2}\d{9}MX$/.test(s)) return "CORREOS";
-  if (/^\d{22}$/.test(s) || /^[0-9A-Z]{22}$/.test(s)) return "ESTAFETA";
-  return null;
-}
-
-/** Separa el campo de guías (una por renglón, o separadas por coma). */
-export const listaGuias = (texto) =>
-  String(texto || "")
-    .split(/[\n,;]+/)
-    .map((g) => g.trim())
-    .filter(Boolean);
-
-/** Cada guía de la orden con su paquetería y su link de rastreo. */
-export function guiasDeOrden(orden) {
-  return listaGuias(orden.guias).map((g) => {
-    const clave = orden.paqueteria || detectarPaqueteria(g) || "OTRA";
-    const p = PAQUETERIAS[clave] || PAQUETERIAS.OTRA;
-    const esLink = /^https?:\/\//i.test(g);
-    return { guia: g, clave, paqueteria: p, url: esLink ? g : p.url(g.replace(/\s/g, "")) };
-  });
-}
-
+// (en paqueterias.js, sin imports, para usarlo también en /api/rastreo)
+export { PAQUETERIAS, detectarPaqueteria, listaGuias, guiasDeOrden } from "./paqueterias";
 // ---------- Entrega estimada ----------
 
 const diaLocal = (d = new Date()) => {
@@ -122,6 +56,14 @@ const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 export function avisoEntrega(orden, hoy = diaLocal()) {
   if (!orden.entrega_estimada) return null;
   if (orden.botellas?.length && orden.botellas.every((b) => b.en_mexico || b.finalizada)) return null;
+  if (orden.rastreo_entregado) {
+    const f = new Date(`${orden.entrega_estimada}T12:00:00`);
+    return {
+      dias: 0,
+      tono: "entregado",
+      texto: `Entregado ${DIAS[f.getDay()]} ${f.getDate()} ${f.toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}`,
+    };
+  }
   const dias = Math.round(
     (new Date(`${orden.entrega_estimada}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000,
   );
@@ -131,6 +73,26 @@ export function avisoEntrega(orden, hoy = diaLocal()) {
   if (dias === 0) return { dias, tono: "hoy", texto: "Llega hoy" };
   if (dias === 1) return { dias, tono: "pronto", texto: "Llega mañana" };
   return { dias, tono: dias <= 7 ? "pronto" : "normal", texto: `Llega ${fecha}` };
+}
+
+// ---------- Rastreo automático (UPS) ----------
+
+/** ¿La orden tiene guías que se pueden consultar solas? (por ahora UPS) */
+export const tieneRastreoAuto = (orden) =>
+  listaGuias(orden.guias).some((g) => !/^https?:/i.test(g) && (orden.paqueteria || detectarPaqueteria(g)) === "UPS");
+
+/** Pide a /api/rastreo que consulte la paquetería y guarde la fecha estimada. */
+export async function actualizarRastreo(ordenId) {
+  const { data } = await supabase.auth.getSession();
+  const token = data?.session?.access_token;
+  const r = await fetch("/api/rastreo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ orden_id: ordenId }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
+  return j;
 }
 
 // ---------- Tipo de cambio del día de la compra ----------

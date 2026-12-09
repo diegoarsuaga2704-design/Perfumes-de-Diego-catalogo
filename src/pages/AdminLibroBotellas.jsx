@@ -10,6 +10,7 @@ import {
   Download,
   Upload,
   Truck,
+  RefreshCw,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -28,6 +29,8 @@ import {
   detectarPaqueteria,
   tipoCambioDelDia,
   avisoEntrega,
+  tieneRastreoAuto,
+  actualizarRastreo,
   PAQUETERIAS,
 } from "../functions/libroBotellas";
 import { resumenPorMes, resumenStock } from "../functions/libroResumen";
@@ -90,6 +93,7 @@ export default function AdminLibroBotellas() {
       .then((l) => {
         setLibro(l);
         setError("");
+        return l;
       })
       .catch(() =>
         setError("No se pudo cargar el libro. ¿Ya corriste el SQL de scripts/sql/libro-botellas.sql en Supabase?"),
@@ -100,6 +104,71 @@ export default function AdminLibroBotellas() {
     window.scrollTo(0, 0);
     cargar();
   }, []);
+
+  // ---- Rastreo automático (UPS): fecha estimada y estado del paquete ----
+  const [rastreando, setRastreando] = useState(() => new Set());
+  const [avisoRastreo, setAvisoRastreo] = useState("");
+  const rastreoAuto = useRef(false);
+
+  const rastrear = async (ordenId, silencioso = false) => {
+    setRastreando((s) => new Set(s).add(ordenId));
+    try {
+      const r = await actualizarRastreo(ordenId);
+      if (r.ok) {
+        setLibro((l) =>
+          l.map((o) =>
+            o.id === ordenId
+              ? {
+                  ...o,
+                  estado_rastreo: r.estado_rastreo,
+                  rastreo_entregado: r.rastreo_entregado,
+                  rastreo_actualizado: r.rastreo_actualizado,
+                  entrega_estimada: r.entrega_estimada || o.entrega_estimada,
+                }
+              : o,
+          ),
+        );
+      } else {
+        const err = r.resultados?.find((x) => x.error)?.error || r.mensaje || "Sin datos";
+        if (/Faltan UPS|no dio acceso/i.test(err)) {
+          setAvisoRastreo(`Rastreo automático de UPS sin conectar: ${err}.`);
+          return false;
+        }
+        if (!silencioso) alert(`UPS: ${err}`);
+      }
+    } catch (e) {
+      if (!silencioso) alert(`No se pudo consultar el rastreo: ${e.message}`);
+      return false;
+    } finally {
+      setRastreando((s) => {
+        const n = new Set(s);
+        n.delete(ordenId);
+        return n;
+      });
+    }
+    return true;
+  };
+
+  // Al abrir: actualiza solas (de una en una) las órdenes con guía de UPS que
+  // no han llegado y no se consultaron en las últimas 6 horas.
+  useEffect(() => {
+    if (rastreoAuto.current || !libro.length) return;
+    rastreoAuto.current = true;
+    const hace6h = Date.now() - 6 * 3600 * 1000;
+    const pendientes = libro
+      .filter(
+        (o) =>
+          tieneRastreoAuto(o) &&
+          !o.rastreo_entregado &&
+          !o.botellas.every((b) => b.en_mexico || b.finalizada) &&
+          (!o.rastreo_actualizado || new Date(o.rastreo_actualizado).getTime() < hace6h),
+      )
+      .slice(0, 15);
+    (async () => {
+      for (const o of pendientes) if ((await rastrear(o.id, true)) === false) break;
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libro.length]);
 
   useEffect(() => setLimite(POR_PAGINA), [busqueda, filtro]);
 
@@ -212,6 +281,9 @@ export default function AdminLibroBotellas() {
       <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4">
         {cargando && <p className="text-center text-gray-500 py-10">Cargando…</p>}
         {error && <p className="bg-red-50 text-red-700 rounded-md p-3 text-sm">{error}</p>}
+        {avisoRastreo && (
+          <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-md p-3 text-xs mb-3">{avisoRastreo}</p>
+        )}
 
         {!cargando && !error && tab === "ordenes" && (
           <>
@@ -259,6 +331,8 @@ export default function AdminLibroBotellas() {
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
                   onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
+                  onRastrear={() => rastrear(o.id)}
+                  rastreando={rastreando.has(o.id)}
                 />
               ))}
             </div>
@@ -291,9 +365,12 @@ export default function AdminLibroBotellas() {
           inicial={editando}
           sugerencias={sugerencias}
           onCerrar={() => setEditando(null)}
-          onGuardado={async () => {
+          onGuardado={async (id) => {
             setEditando(null);
-            await cargar();
+            const l = await cargar();
+            // Guía de UPS nueva: consultar de una vez su fecha estimada.
+            const o = l?.find((x) => x.id === id);
+            if (o && tieneRastreoAuto(o) && !o.rastreo_actualizado) rastrear(o.id, true);
           }}
         />
       )}
@@ -372,6 +449,7 @@ function GuiasLinks({ orden }) {
 const TONO_ENTREGA = {
   atrasado: "bg-red-100 text-red-700 border-red-300",
   hoy: "bg-amber-100 text-amber-800 border-amber-300",
+  entregado: "bg-green-100 text-green-800 border-green-300",
   pronto: "bg-blue-50 text-blue-800 border-blue-200",
   normal: "bg-gray-50 text-gray-700 border-gray-200",
 };
@@ -396,7 +474,35 @@ function BadgeFinalizada({ className = "" }) {
   );
 }
 
-function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
+const haceCuanto = (iso) => {
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 60) return `hace ${Math.max(min, 1)} min`;
+  if (min < 48 * 60) return `hace ${Math.round(min / 60)} h`;
+  return `hace ${Math.round(min / 1440)} días`;
+};
+
+function EstadoRastreo({ orden, onRastrear, rastreando }) {
+  if (!tieneRastreoAuto(orden)) return null;
+  return (
+    <div className="flex items-center gap-2 mt-1 text-xs text-gray-600">
+      <span className="truncate">
+        {orden.estado_rastreo || "Sin consultar"}
+        {orden.rastreo_actualizado && <span className="text-gray-400"> · {haceCuanto(orden.rastreo_actualizado)}</span>}
+      </span>
+      <button
+        type="button"
+        onClick={onRastrear}
+        disabled={rastreando}
+        aria-label="Actualizar rastreo"
+        className="p-1 rounded hover:bg-gray-100 text-[#A47E3B] disabled:opacity-50"
+      >
+        <RefreshCw size={14} className={rastreando ? "animate-spin" : ""} />
+      </button>
+    </div>
+  );
+}
+
+function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando }) {
   const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
   const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
@@ -428,6 +534,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
       </button>
       <div className="px-3 sm:px-4 -mt-1">
         <AvisoEntrega orden={orden} />
+        <EstadoRastreo orden={orden} onRastrear={onRastrear} rastreando={rastreando} />
         <GuiasLinks orden={orden} />
         {!listaGuias(orden.guias).length && orden.botellas.some((b) => !b.en_mexico) && (
           <button
@@ -636,7 +743,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     }
     setGuardando(true);
     try {
-      await guardarOrden({
+      const id = await guardarOrden({
         ...orden,
         botellas: botellas.map((b) => ({
           ...b,
@@ -646,7 +753,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
           venta: aNumero(b.venta),
         })),
       });
-      await onGuardado();
+      await onGuardado(id);
     } catch (e) {
       console.error(e);
       alert("No se pudo guardar. Revisa tu conexión e intenta de nuevo.");

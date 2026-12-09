@@ -93,6 +93,10 @@ alter table public.libro_botellas add column if not exists finalizada boolean no
 
 -- Fecha estimada de entrega de la orden (la de la guía de rastreo).
 alter table public.libro_ordenes add column if not exists entrega_estimada date;
+-- Rastreo automático (UPS): último estado, si ya se entregó y cuándo se consultó.
+alter table public.libro_ordenes add column if not exists estado_rastreo text;
+alter table public.libro_ordenes add column if not exists rastreo_entregado boolean not null default false;
+alter table public.libro_ordenes add column if not exists rastreo_actualizado timestamptz;
 
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
@@ -122,7 +126,8 @@ begin
 
   create temp table _libro_guardado on commit drop as
     select lower(regexp_replace(proveedor, '\s', '', 'g')) || '|' || lower(orden) || '|' || coalesce(fecha::text, '') as clave,
-           guias, paqueteria, notas, tipo_cambio, entrega_estimada
+           guias, paqueteria, notas, tipo_cambio, entrega_estimada,
+           estado_rastreo, rastreo_entregado, rastreo_actualizado
     from libro_ordenes
     where guias <> '' or paqueteria is not null or notas <> '' or entrega_estimada is not null;
 
@@ -153,6 +158,9 @@ begin
        set guias = g.guias,
            paqueteria = g.paqueteria,
            entrega_estimada = g.entrega_estimada,
+           estado_rastreo = g.estado_rastreo,
+           rastreo_entregado = g.rastreo_entregado,
+           rastreo_actualizado = g.rastreo_actualizado,
            notas = g.notas,
            tipo_cambio = coalesce(g.tipo_cambio, l.tipo_cambio)
       from _libro_guardado g
