@@ -1,7 +1,7 @@
 // Importar el libro desde tu Excel (hoja "Pedidos Botellas") y descargarlo
 // como Excel. Las librerías se cargan solo al usar estos botones, para no
 // hacer más pesada la tienda.
-import { costoTotal, ganancia, margen, guiasDeOrden, fechaVentaDe, enStock } from "./libroBotellas";
+import { costoTotal, ganancia, margen, guiasDeOrden, guiasDeBotella, infoGuia, fechaVentaDe, enStock } from "./libroBotellas";
 import { resumenPorMes } from "./libroResumen";
 
 const texto = (v) => (v === null || v === undefined ? "" : String(v).trim());
@@ -197,8 +197,12 @@ export async function descargarExcel(ordenes) {
 
   const filas = [titulos];
   for (const o of ordenes) {
-    const guias = guiasDeOrden(o);
+    const guiasOrden = guiasDeOrden(o);
     for (const b of o.botellas) {
+      // Guía(s) del paquete en que va esta botella (puede ser distinta por botella).
+      const deBotella = guiasDeBotella(o, b);
+      const guias = guiasOrden.filter((g) => deBotella.includes(g.guia));
+      const entrega = deBotella.length ? infoGuia(o, deBotella[deBotella.length - 1]).fecha : null;
       const fila = [
         o.proveedor || null,
         o.orden || null,
@@ -220,9 +224,9 @@ export async function descargarExcel(ordenes) {
         ganancia(b),
         margen(b) === null ? null : Math.round(margen(b) * 10) / 10,
         [...new Set(guias.map((g) => g.paqueteria.nombre))].join(", ") || null,
-        guias.map((g) => g.guia).join(", ") || null,
+        guias.map((g) => g.guia).join(", ") || (b.guia === "" ? "Aún no se envía" : null),
         linkRastreo(guias[0]),
-        o.entrega_estimada ? { value: fechaCorta(o.entrega_estimada), type: Date, format: "dd/mm/yyyy" } : null,
+        entrega ? { value: fechaCorta(entrega), type: Date, format: "dd/mm/yyyy" } : null,
       ];
       // Finalizadas en verde, como en tu Excel.
       filas.push(

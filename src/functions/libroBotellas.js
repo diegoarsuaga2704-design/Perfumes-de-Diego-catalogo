@@ -49,30 +49,88 @@ const diaLocal = (d = new Date()) => {
 };
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
+const fechaCortaDia = (iso) => {
+  const f = new Date(`${iso}T12:00:00`);
+  return `${DIAS[f.getDay()]} ${f.getDate()} ${f.toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}`;
+};
+
 /**
- * Aviso de llegada de la orden: null si no tiene fecha o ya llegó todo.
- * { texto, tono: "atrasado" | "hoy" | "pronto" | "normal", dias }
+ * Datos guardados de una guía: { fecha, estado, entregado, actualizado }.
+ * Órdenes capturadas antes de que hubiera fecha por guía: usa la de la orden.
  */
-export function avisoEntrega(orden, hoy = diaLocal()) {
-  if (!orden.entrega_estimada) return null;
-  if (orden.botellas?.length && orden.botellas.every((b) => b.en_mexico || b.finalizada)) return null;
-  if (orden.rastreo_entregado) {
-    const f = new Date(`${orden.entrega_estimada}T12:00:00`);
+export function infoGuia(orden, guia) {
+  const e = guia ? orden.entregas?.[guia] : null;
+  if (e) return e;
+  const hayPorGuia = orden.entregas && Object.keys(orden.entregas).length > 0;
+  if (!hayPorGuia && (orden.entrega_estimada || orden.estado_rastreo))
     return {
-      dias: 0,
-      tono: "entregado",
-      texto: `Entregado ${DIAS[f.getDay()]} ${f.getDate()} ${f.toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}`,
+      fecha: orden.entrega_estimada,
+      estado: orden.estado_rastreo,
+      entregado: orden.rastreo_entregado,
+      actualizado: orden.rastreo_actualizado,
     };
+  return {};
+}
+
+/**
+ * Las botellas de la orden agrupadas por paquete (guía):
+ *   { guias: ["1Z…"], botellas, pendiente }  · pendiente = "aún no se envía"
+ * Botella con guia null = va en la(s) guía(s) de la orden (si la orden tiene
+ * varias y no se le asignó una, sale en un grupo con todas las guías sin
+ * botellas propias).
+ */
+export function gruposPorGuia(orden) {
+  const guias = listaGuias(orden.guias);
+  const porGuia = new Map(guias.map((g) => [g, []]));
+  const sinAsignar = [];
+  const pendientes = [];
+  for (const b of orden.botellas || []) {
+    if (b.guia === "") pendientes.push(b);
+    else if (b.guia && porGuia.has(b.guia)) porGuia.get(b.guia).push(b);
+    else if (guias.length === 1) porGuia.get(guias[0]).push(b);
+    else sinAsignar.push(b);
   }
-  const dias = Math.round(
-    (new Date(`${orden.entrega_estimada}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000,
-  );
-  const f = new Date(`${orden.entrega_estimada}T12:00:00`);
-  const fecha = `${DIAS[f.getDay()]} ${f.getDate()} ${f.toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}`;
+  const grupos = [];
+  const guiasSinBotellas = guias.filter((g) => !porGuia.get(g).length);
+  for (const g of guias) if (porGuia.get(g).length) grupos.push({ guias: [g], botellas: porGuia.get(g) });
+  if (sinAsignar.length || (guiasSinBotellas.length && !grupos.length))
+    grupos.push({ guias: guiasSinBotellas.length ? guiasSinBotellas : [], botellas: sinAsignar });
+  else for (const g of guiasSinBotellas) grupos.push({ guias: [g], botellas: [] });
+  if (pendientes.length) grupos.push({ guias: [], botellas: pendientes, pendiente: true });
+  return grupos;
+}
+
+/** La(s) guía(s) en las que va una botella ([] = aún no se envía / sin guía). */
+export function guiasDeBotella(orden, b) {
+  const guias = listaGuias(orden.guias);
+  if (b.guia === "") return [];
+  if (b.guia && guias.includes(b.guia)) return [b.guia];
+  return guias;
+}
+
+/**
+ * Aviso de llegada de un paquete: null si no tiene fecha o sus botellas ya
+ * están en México / finalizadas.
+ * { texto, tono: "atrasado" | "hoy" | "pronto" | "normal" | "entregado", dias }
+ */
+export function avisoEntrega(info, botellas = [], hoy = diaLocal()) {
+  if (!info?.fecha) return null;
+  if (botellas.length && botellas.every((b) => b.en_mexico || b.finalizada)) return null;
+  if (info.entregado) return { dias: 0, tono: "entregado", texto: `Entregado ${fechaCortaDia(info.fecha)}` };
+  const dias = Math.round((new Date(`${info.fecha}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000);
+  const fecha = fechaCortaDia(info.fecha);
   if (dias < 0) return { dias, tono: "atrasado", texto: `Atrasado ${-dias} día${dias === -1 ? "" : "s"} (era ${fecha})` };
   if (dias === 0) return { dias, tono: "hoy", texto: "Llega hoy" };
   if (dias === 1) return { dias, tono: "pronto", texto: "Llega mañana" };
   return { dias, tono: dias <= 7 ? "pronto" : "normal", texto: `Llega ${fecha}` };
+}
+
+/** Avisos de todos los paquetes de la orden (para filtros). */
+export function avisosOrden(orden) {
+  return gruposPorGuia(orden)
+    .filter((g) => !g.pendiente && g.guias.length)
+    .map((g) => avisoEntrega(infoGuia(orden, g.guias[g.guias.length - 1]), g.botellas.length ? g.botellas : orden.botellas))
+    .filter(Boolean);
 }
 
 // ---------- Rastreo automático (UPS) ----------
@@ -130,7 +188,7 @@ export async function tipoCambioDelDia(fecha) {
 // ---------- Base de datos ----------
 
 const COLS_BOTELLA =
-  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta, finalizada";
+  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta, finalizada, guia";
 
 /** Todas las órdenes con sus botellas, de la más nueva a la más vieja. */
 export async function getLibro() {
@@ -174,8 +232,27 @@ const filaOrden = (o) => ({
   guias: listaGuias(o.guias).join("\n"),
   paqueteria: o.paqueteria || null,
   notas: String(o.notas || ""),
-  entrega_estimada: o.entrega_estimada || null,
+  ...entregasDeOrden(o),
 });
+
+/**
+ * Fechas por guía (solo de guías que siguen en la orden) y, para filtros y
+ * compatibilidad, la fecha general = la última de los paquetes no entregados.
+ */
+function entregasDeOrden(o) {
+  const guias = listaGuias(o.guias);
+  const entregas = {};
+  for (const g of guias) {
+    const e = o.entregas?.[g];
+    if (e && (e.fecha || e.estado)) entregas[g] = e;
+  }
+  const pendientes = Object.values(entregas).filter((e) => !e.entregado && e.fecha).map((e) => e.fecha).sort();
+  const todas = Object.values(entregas).filter((e) => e.fecha).map((e) => e.fecha).sort();
+  return {
+    entregas,
+    entrega_estimada: pendientes[pendientes.length - 1] || todas[todas.length - 1] || null,
+  };
+}
 
 const filaBotella = (b, ordenId, posicion) => ({
   orden_id: ordenId,
@@ -190,6 +267,8 @@ const filaBotella = (b, ordenId, posicion) => ({
   notas: String(b.notas || ""),
   posicion,
   finalizada: !!b.finalizada,
+  // null = la(s) guía(s) de la orden · "" = aún no se envía · texto = esa guía
+  guia: b.guia === undefined ? null : b.guia,
   // Fecha en que se vendió (se puso cliente). Vacía = la pone Supabase con la
   // fecha de hoy; sin cliente se borra.
   fecha_venta: String(b.cliente || "").trim() ? b.fecha_venta || null : null,
@@ -218,10 +297,14 @@ export async function guardarOrden(orden) {
   if (errBorrar) throw errBorrar;
 
   // "Con guía" (la columna Opened Label del Excel) = ya te compartieron la
-  // guía y la estás vigilando: si la orden tiene guía, se marca sola.
-  const conGuia = listaGuias(orden.guias).length > 0;
+  // guía y la estás vigilando. Se marca sola en las botellas que van en una
+  // guía; "aún no se envía" la quita.
+  const guias = listaGuias(orden.guias);
   for (const [i, b] of botellas.entries()) {
-    const fila = filaBotella(conGuia ? { ...b, abierto: true } : b, id, i);
+    // Guía que ya no está en la orden → vuelve a "la de la orden".
+    const guia = b.guia && !guias.includes(b.guia) ? null : b.guia ?? null;
+    const abierto = guia === "" ? false : guias.length ? true : !!b.abierto;
+    const fila = filaBotella({ ...b, guia, abierto }, id, i);
     const { error } = b.id
       ? await supabase.from("libro_botellas").update(fila).eq("id", b.id)
       : await supabase.from("libro_botellas").insert(fila);

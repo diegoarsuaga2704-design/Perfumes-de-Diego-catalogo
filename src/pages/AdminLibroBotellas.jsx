@@ -11,6 +11,7 @@ import {
   Upload,
   Truck,
   RefreshCw,
+  Package,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -29,6 +30,9 @@ import {
   detectarPaqueteria,
   tipoCambioDelDia,
   avisoEntrega,
+  avisosOrden,
+  infoGuia,
+  gruposPorGuia,
   tieneRastreoAuto,
   actualizarRastreo,
   PAQUETERIAS,
@@ -108,6 +112,8 @@ export default function AdminLibroBotellas() {
   // ---- Rastreo automático (UPS): fecha estimada y estado del paquete ----
   const [rastreando, setRastreando] = useState(() => new Set());
   const [avisoRastreo, setAvisoRastreo] = useState("");
+  // false = no hay claves de UPS en Vercel: no se muestra nada de rastreo automático.
+  const [rastreoActivo, setRastreoActivo] = useState(true);
   const rastreoAuto = useRef(false);
 
   const rastrear = async (ordenId, silencioso = false) => {
@@ -124,14 +130,19 @@ export default function AdminLibroBotellas() {
                   rastreo_entregado: r.rastreo_entregado,
                   rastreo_actualizado: r.rastreo_actualizado,
                   entrega_estimada: r.entrega_estimada || o.entrega_estimada,
+                  entregas: r.entregas || o.entregas,
                 }
               : o,
           ),
         );
       } else {
         const err = r.resultados?.find((x) => x.error)?.error || r.mensaje || "Sin datos";
-        if (/Faltan UPS|no dio acceso/i.test(err)) {
-          setAvisoRastreo(`Rastreo automático de UPS sin conectar: ${err}.`);
+        if (/Faltan UPS/i.test(err)) {
+          setRastreoActivo(false);
+          return false;
+        }
+        if (/no dio acceso/i.test(err)) {
+          setAvisoRastreo(`Rastreo automático de UPS: ${err}. Revisa las claves en Vercel.`);
           return false;
         }
         if (!silencioso) alert(`UPS: ${err}`);
@@ -178,8 +189,7 @@ export default function AdminLibroBotellas() {
       if (q && !textoBusqueda(o).includes(q)) return false;
       if (filtro === "pendientes") return o.botellas.some((b) => !b.finalizada);
       if (filtro === "llega") {
-        const a = avisoEntrega(o);
-        return !!a && a.dias <= 7;
+        return avisosOrden(o).some((a) => a.dias <= 7);
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
       if (filtro === "stock") return o.botellas.some(enStock);
@@ -333,7 +343,7 @@ export default function AdminLibroBotellas() {
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
                   onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
-                  onRastrear={() => rastrear(o.id)}
+                  onRastrear={rastreoActivo ? () => rastrear(o.id) : null}
                   rastreando={rastreando.has(o.id)}
                 />
               ))}
@@ -423,8 +433,8 @@ function Interruptor({ activo, etiqueta, onClick }) {
   );
 }
 
-function GuiasLinks({ orden }) {
-  const guias = guiasDeOrden(orden);
+function GuiasLinks({ orden, solo }) {
+  const guias = guiasDeOrden(orden).filter((g) => !solo || solo.includes(g.guia));
   if (!guias.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5 mt-2">
@@ -456,8 +466,8 @@ const TONO_ENTREGA = {
   normal: "bg-gray-50 text-gray-700 border-gray-200",
 };
 
-function AvisoEntrega({ orden }) {
-  const a = avisoEntrega(orden);
+function AvisoEntrega({ info, botellas }) {
+  const a = avisoEntrega(info, botellas);
   if (!a) return null;
   return (
     <span className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-xs font-semibold ${TONO_ENTREGA[a.tono]}`}>
@@ -483,13 +493,14 @@ const haceCuanto = (iso) => {
   return `hace ${Math.round(min / 1440)} días`;
 };
 
-function EstadoRastreo({ orden, onRastrear, rastreando }) {
-  if (!tieneRastreoAuto(orden)) return null;
+function EstadoRastreo({ orden, guias, onRastrear, rastreando }) {
+  if (!onRastrear || !tieneRastreoAuto({ ...orden, guias: guias.join("\n") })) return null;
+  const info = infoGuia(orden, guias[guias.length - 1]);
   return (
     <div className="flex items-center gap-2 mt-1 text-xs text-gray-600">
       <span className="truncate">
-        {orden.estado_rastreo || "Sin consultar"}
-        {orden.rastreo_actualizado && <span className="text-gray-400"> · {haceCuanto(orden.rastreo_actualizado)}</span>}
+        {info.estado || "Sin consultar"}
+        {info.actualizado && <span className="text-gray-400"> · {haceCuanto(info.actualizado)}</span>}
       </span>
       <button
         type="button"
@@ -501,6 +512,59 @@ function EstadoRastreo({ orden, onRastrear, rastreando }) {
         <RefreshCw size={14} className={rastreando ? "animate-spin" : ""} />
       </button>
     </div>
+  );
+}
+
+function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
+  const g = ganancia(b);
+  const stock = enStock(b);
+  return (
+    <li
+      className={`px-3 sm:px-4 py-2.5 ${b.finalizada ? "bg-[#EEF6EA]" : stock && resaltarStock ? "bg-red-50" : ""}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
+          <p className={`text-xs ${stock ? "text-red-600 font-semibold" : "text-gray-600"}`}>
+            {stock ? "En stock (sin cliente)" : b.cliente}
+            {!stock && b.fecha_venta && <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>}
+          </p>
+        </div>
+        <div className="text-right shrink-0 text-xs text-gray-600">
+          {b.venta ? <p className="text-sm font-semibold text-gray-900">{$(b.venta)}</p> : null}
+          {g !== null && (
+            <p className={g >= 0 ? "text-green-700" : "text-red-600"}>
+              {g >= 0 ? "+" : ""}
+              {$(g)} ({Math.round(margen(b))}%)
+            </p>
+          )}
+        </div>
+      </div>
+      {b.finalizada ? (
+        !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
+      ) : (
+        <div className="flex flex-wrap gap-2 mt-1.5">
+          <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })} />
+          <Interruptor
+            activo={b.en_mexico}
+            etiqueta="En México"
+            onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
+          />
+          {!stock && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm(`¿${b.perfume} de ${b.cliente} ya está pagada y entregada?`))
+                  onCambiarBotella(b.id, { finalizada: true, abierto: true, en_mexico: true });
+              }}
+              className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
+            >
+              ✓ Finalizar
+            </button>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -534,81 +598,53 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
           )}
         </div>
       </button>
-      <div className="px-3 sm:px-4 -mt-1">
-        <AvisoEntrega orden={orden} />
-        <EstadoRastreo orden={orden} onRastrear={onRastrear} rastreando={rastreando} />
-        <GuiasLinks orden={orden} />
-        {!listaGuias(orden.guias).length && orden.botellas.some((b) => !b.en_mexico) && (
-          <button
-            type="button"
-            onClick={onEditar}
-            className="mt-2 inline-flex items-center gap-1 text-xs text-[#A47E3B] font-semibold"
-          >
-            <Truck size={14} /> Agregar guía de rastreo
-          </button>
-        )}
-      </div>
-      <ul className="divide-y divide-gray-100 mt-2">
-        {orden.botellas.map((b) => {
-          const g = ganancia(b);
-          const stock = enStock(b);
-          return (
-            <li
-              key={b.id}
-              className={`px-3 sm:px-4 py-2.5 ${b.finalizada ? "bg-[#EEF6EA]" : stock && resaltarStock ? "bg-red-50" : ""}`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
-                  <p className={`text-xs ${stock ? "text-red-600 font-semibold" : "text-gray-600"}`}>
-                    {stock ? "En stock (sin cliente)" : b.cliente}
-                    {!stock && b.fecha_venta && (
-                      <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>
-                    )}
-                  </p>
-                </div>
-                <div className="text-right shrink-0 text-xs text-gray-600">
-                  {b.venta ? <p className="text-sm font-semibold text-gray-900">{$(b.venta)}</p> : null}
-                  {g !== null && (
-                    <p className={g >= 0 ? "text-green-700" : "text-red-600"}>
-                      {g >= 0 ? "+" : ""}
-                      {$(g)} ({Math.round(margen(b))}%)
-                    </p>
-                  )}
-                </div>
-              </div>
-              {b.finalizada ? (
-                !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
+      {(() => {
+        const grupos = gruposPorGuia(orden);
+        const varios = grupos.length > 1;
+        const sinGuias = !listaGuias(orden.guias).length;
+        return grupos.map((grupo, gi) => (
+          <section key={gi} className={varios ? "border-t border-gray-200 mt-1" : ""}>
+            <div className={`px-3 sm:px-4 ${varios ? "pt-2.5" : "-mt-1"}`}>
+              {grupo.pendiente ? (
+                <p className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 rounded-md px-2 py-1">
+                  <Package size={13} /> Aún no se envía
+                </p>
+              ) : grupo.guias.length ? (
+                <>
+                  <AvisoEntrega
+                    info={infoGuia(orden, grupo.guias[grupo.guias.length - 1])}
+                    botellas={grupo.botellas.length ? grupo.botellas : orden.botellas}
+                  />
+                  <EstadoRastreo orden={orden} guias={grupo.guias} onRastrear={onRastrear} rastreando={rastreando} />
+                  <GuiasLinks orden={orden} solo={grupo.guias} />
+                </>
               ) : (
-                <div className="flex flex-wrap gap-2 mt-1.5">
-                  <Interruptor
-                    activo={b.abierto}
-                    etiqueta="Con guía"
-                    onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })}
-                  />
-                  <Interruptor
-                    activo={b.en_mexico}
-                    etiqueta="En México"
-                    onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
-                  />
-                  {!stock && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (confirm(`¿${b.perfume} de ${b.cliente} ya está pagada y entregada?`))
-                          onCambiarBotella(b.id, { finalizada: true, abierto: true, en_mexico: true });
-                      }}
-                      className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
-                    >
-                      ✓ Finalizar
-                    </button>
-                  )}
-                </div>
+                sinGuias &&
+                orden.botellas.some((b) => !b.en_mexico && !b.finalizada) && (
+                  <button
+                    type="button"
+                    onClick={onEditar}
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-[#A47E3B] font-semibold"
+                  >
+                    <Truck size={14} /> Agregar guía de rastreo
+                  </button>
+                )
               )}
-            </li>
-          );
-        })}
-      </ul>
+            </div>
+            <ul className="divide-y divide-gray-100 mt-2">
+              {grupo.botellas.map((b) => (
+                <BotellaFila
+                  key={b.id}
+                  b={b}
+                  resaltarStock={resaltarStock}
+                  todasFinalizadas={todasFinalizadas}
+                  onCambiarBotella={onCambiarBotella}
+                />
+              ))}
+            </ul>
+          </section>
+        ));
+      })()}
     </article>
   );
 }
@@ -654,6 +690,18 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     paqueteria: inicial.paqueteria || "",
     notas: inicial.notas || "",
     entrega_estimada: inicial.entrega_estimada || "",
+    // Fecha estimada por guía. Órdenes de antes: la fecha general para todas.
+    entregas: (() => {
+      const e = { ...(inicial.entregas || {}) };
+      for (const g of listaGuias(inicial.guias))
+        if (!e[g] && inicial.entrega_estimada && !Object.keys(inicial.entregas || {}).length)
+          e[g] = {
+            fecha: inicial.entrega_estimada,
+            estado: inicial.estado_rastreo || undefined,
+            entregado: inicial.rastreo_entregado || undefined,
+          };
+      return e;
+    })(),
   }));
   const [botellas, setBotellas] = useState(() =>
     inicial.botellas?.length
@@ -855,7 +903,9 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                 onChange={(e) => {
                   setOrden({ ...orden, guias: e.target.value });
                   // Con guía escrita, todas las botellas quedan "Con guía".
-                  if (listaGuias(e.target.value).length) todas("abierto", true);
+                  // Las botellas que van en una guía quedan "Con guía" (no las de "aún no se envía").
+                  if (listaGuias(e.target.value).length)
+                    setBotellas((bs) => bs.map((b) => (b.guia === "" ? b : { ...b, abierto: true })));
                 }}
                 rows={2}
                 placeholder="Ej. 1Z999AA10123456784"
@@ -892,14 +942,33 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                 ))}
               </select>
             </Campo>
-            <Campo etiqueta="Entrega estimada (la que dice el rastreo)">
-              <input
-                type="date"
-                value={orden.entrega_estimada || ""}
-                onChange={(e) => setOrden({ ...orden, entrega_estimada: e.target.value })}
-                className={INPUT}
-              />
-            </Campo>
+            {guiasDetectadas.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-medium text-gray-600">Entrega estimada de cada guía (la que dice el rastreo)</p>
+                {guiasDetectadas.map(({ g, clave }) => (
+                  <div key={g} className="flex items-center gap-2">
+                    <span
+                      className={`shrink-0 px-1.5 py-0.5 rounded text-xs font-bold ${(PAQUETERIAS[clave] || PAQUETERIAS.OTRA).color}`}
+                    >
+                      {clave ? PAQUETERIAS[clave].nombre : "¿?"}
+                    </span>
+                    <span className="text-xs text-gray-600 truncate flex-1 min-w-0">{g}</span>
+                    <input
+                      type="date"
+                      aria-label={`Entrega estimada de ${g}`}
+                      value={orden.entregas?.[g]?.fecha || ""}
+                      onChange={(e) =>
+                        setOrden((o) => ({
+                          ...o,
+                          entregas: { ...o.entregas, [g]: { ...(o.entregas?.[g] || {}), fecha: e.target.value } },
+                        }))
+                      }
+                      className="border border-gray-300 rounded-md px-2 py-1.5 text-base sm:text-sm w-40 shrink-0"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section>
@@ -952,6 +1021,32 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                     {/* Finalizada = ya no se cambia nada (se puede reabrir arriba). */}
                     <fieldset disabled={b.finalizada} className="disabled:opacity-70">
                     <div className="grid grid-cols-2 gap-2.5">
+                      {guiasDetectadas.length > 0 && (
+                        <Campo etiqueta="Va en la guía" className="col-span-2">
+                          <select
+                            value={b.guia === "" ? "__pendiente" : b.guia && guiasDetectadas.some((x) => x.g === b.guia) ? b.guia : "__orden"}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              const guia = v === "__pendiente" ? "" : v === "__orden" ? null : v;
+                              cambiarB(b.clave, { guia, abierto: guia !== "" });
+                            }}
+                            className={INPUT}
+                          >
+                            <option value="__orden">
+                              {guiasDetectadas.length === 1
+                                ? `La de la orden (${guiasDetectadas[0].g.slice(-8)})`
+                                : "Sin asignar (todas las de la orden)"}
+                            </option>
+                            {guiasDetectadas.length > 1 &&
+                              guiasDetectadas.map(({ g, clave }) => (
+                                <option key={g} value={g}>
+                                  {clave ? PAQUETERIAS[clave].nombre : "Guía"} …{g.slice(-8)}
+                                </option>
+                              ))}
+                            <option value="__pendiente">Aún no se envía</option>
+                          </select>
+                        </Campo>
+                      )}
                       <Campo etiqueta="Perfume" className="col-span-2">
                         <input
                           list="libro-perfumes"

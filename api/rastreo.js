@@ -110,7 +110,7 @@ export default async function handler(req, res) {
 
   const { data: orden, error } = await supabase
     .from("libro_ordenes")
-    .select("id, guias, paqueteria, entrega_estimada")
+    .select("id, guias, paqueteria, entrega_estimada, entregas")
     .eq("id", ordenId)
     .maybeSingle();
   if (error || !orden) return res.status(404).json({ error: "Orden no encontrada" });
@@ -141,10 +141,23 @@ export default async function handler(req, res) {
     ? "Entregado"
     : pendientes.map((r) => r.estado).filter(Boolean)[0] || "En tránsito";
 
+  // Fecha y estado de CADA guía (una orden puede llegar en varios paquetes).
+  const ahora = new Date().toISOString();
+  const entregas = { ...(orden.entregas || {}) };
+  for (const r of buenos)
+    entregas[r.guia] = {
+      ...(entregas[r.guia] || {}),
+      ...(r.fecha ? { fecha: r.fecha } : {}),
+      estado: `UPS: ${r.entregado ? "Entregado" : r.estado || "En tránsito"}`,
+      entregado: r.entregado,
+      actualizado: ahora,
+    };
+
   const cambios = {
     estado_rastreo: `UPS: ${estado}`,
     rastreo_entregado: todasEntregadas,
-    rastreo_actualizado: new Date().toISOString(),
+    rastreo_actualizado: ahora,
+    entregas,
   };
   if (fecha) cambios.entrega_estimada = fecha;
   const { error: errGuardar } = await supabase.from("libro_ordenes").update(cambios).eq("id", ordenId);

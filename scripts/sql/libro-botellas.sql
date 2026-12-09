@@ -98,6 +98,13 @@ alter table public.libro_ordenes add column if not exists estado_rastreo text;
 alter table public.libro_ordenes add column if not exists rastreo_entregado boolean not null default false;
 alter table public.libro_ordenes add column if not exists rastreo_actualizado timestamptz;
 
+-- Guía por botella (cuando una orden llega en varios paquetes):
+--   null = la(s) guía(s) de la orden · '' = aún no se envía · texto = esa guía
+alter table public.libro_botellas add column if not exists guia text;
+-- Entrega estimada y estado POR GUÍA: { "<guía>": { "fecha": "2026-12-12",
+--   "estado": "...", "entregado": false, "actualizado": "..." } }
+alter table public.libro_ordenes add column if not exists entregas jsonb not null default '{}'::jsonb;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio y entrega estimada capturados en la página, reconociendo cada orden por
@@ -109,6 +116,7 @@ alter table public.libro_ordenes add column if not exists rastreo_actualizado ti
 --   · estaba en stock y ahora trae cliente → se vendió entre importaciones:
 --     fecha de hoy
 --   · botella nueva (primera importación u orden nueva) → fecha de la orden
+-- También se conserva la guía asignada a cada botella en la página.
 create or replace function public.libro_importar(p_ordenes jsonb)
 returns int
 language plpgsql
@@ -127,9 +135,10 @@ begin
   create temp table _libro_guardado on commit drop as
     select lower(regexp_replace(proveedor, '\s', '', 'g')) || '|' || lower(orden) || '|' || coalesce(fecha::text, '') as clave,
            guias, paqueteria, notas, tipo_cambio, entrega_estimada,
-           estado_rastreo, rastreo_entregado, rastreo_actualizado
+           estado_rastreo, rastreo_entregado, rastreo_actualizado, entregas
     from libro_ordenes
-    where guias <> '' or paqueteria is not null or notas <> '' or entrega_estimada is not null;
+    where guias <> '' or paqueteria is not null or notas <> '' or entrega_estimada is not null
+       or entregas <> '{}'::jsonb;
 
   -- Botellas de antes, para conservar su fecha de venta. Se reconocen por
   -- orden + perfume + cuál de ellas es (si la orden trae el mismo perfume
@@ -138,7 +147,7 @@ begin
     select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
              || '|' || lower(btrim(b.perfume))
              || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
-           b.cliente, b.fecha_venta, b.finalizada
+           b.cliente, b.fecha_venta, b.finalizada, b.guia
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
 
@@ -161,6 +170,7 @@ begin
            estado_rastreo = g.estado_rastreo,
            rastreo_entregado = g.rastreo_entregado,
            rastreo_actualizado = g.rastreo_actualizado,
+           entregas = g.entregas,
            notas = g.notas,
            tipo_cambio = coalesce(g.tipo_cambio, l.tipo_cambio)
       from _libro_guardado g
@@ -168,13 +178,15 @@ begin
        and g.clave = lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '');
 
     insert into libro_botellas
-      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, fecha_venta)
+      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, guia, fecha_venta)
     select nueva_id,
            x.perfume,
            x.cliente,
            x.costo_usd, x.costo_mxn, x.importacion, x.venta, x.abierto, x.en_mexico, x.posicion,
            -- Finalizada si está en verde en el Excel o ya se finalizó en la página.
            x.finalizada or coalesce(a.finalizada, false),
+           a.guia, -- la guía que se le asignó en la página
+
            case
              when btrim(x.cliente) = '' then null
              when a.clave is null then coalesce(nullif(o->>'fecha', '')::date, (now() at time zone 'America/Mexico_City')::date)
