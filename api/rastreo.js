@@ -5,7 +5,9 @@
  *
  * POST { orden_id }  (con la sesión de admin en Authorization)
  *
- * Por ahora: UPS (Track API). Claves en Vercel → Environment Variables:
+ * Por ahora: UPS (Track API, especificación oficial:
+ * github.com/UPS-API/api-documentation, Tracking.yaml y OAuthClientCredentials.yaml).
+ * Claves en Vercel → Environment Variables:
  *   UPS_CLIENT_ID, UPS_CLIENT_SECRET
  * Las demás paqueterías se ignoran (la fecha se captura a mano).
  */
@@ -69,8 +71,9 @@ async function rastrearUps(guia) {
   const de = (tipo) => fechaUps(fechas.find((f) => f.type === tipo)?.date);
   const estado = paquete.currentStatus || {};
   const ultima = Array.isArray(paquete.activity) ? paquete.activity[0] : null;
+  // Entregado: fecha DEL, estado tipo "D" o código de estado 011 (docs de UPS).
   const entregado =
-    !!de("DEL") || estado.code === "011" || ultima?.status?.type === "D";
+    !!de("DEL") || estado.type === "D" || estado.statusCode === "011" || ultima?.status?.type === "D";
   return {
     guia,
     paqueteria: "UPS",
