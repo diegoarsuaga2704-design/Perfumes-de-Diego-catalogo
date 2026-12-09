@@ -303,7 +303,8 @@ export async function guardarOrden(orden) {
   for (const [i, b] of botellas.entries()) {
     // Guía que ya no está en la orden → vuelve a "la de la orden".
     const guia = b.guia && !guias.includes(b.guia) ? null : b.guia ?? null;
-    const abierto = guia === "" ? false : guias.length ? true : !!b.abierto;
+    // En México = ya tuvo guía, siempre "Con guía".
+    const abierto = b.en_mexico ? true : guia === "" ? false : guias.length ? true : !!b.abierto;
     const fila = filaBotella({ ...b, guia, abierto }, id, i);
     const { error } = b.id
       ? await supabase.from("libro_botellas").update(fila).eq("id", b.id)
@@ -334,7 +335,8 @@ export async function guardarBotella(b, orden) {
   const { orden_id, posicion, ...fila } = filaBotella({ ...b, guia }, b.orden_id, b.posicion);
   void orden_id;
   void posicion;
-  if (guia === "") fila.abierto = false;
+  if (fila.en_mexico) fila.abierto = true;
+  else if (guia === "") fila.abierto = false;
   const { data, error } = await supabase
     .from("libro_botellas")
     .update(fila)

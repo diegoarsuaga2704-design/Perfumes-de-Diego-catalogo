@@ -629,7 +629,8 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
           <Interruptor
             activo={b.en_mexico}
             etiqueta="En México"
-            onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
+            // Si ya llegó a México, ya tenía guía: se marca "Con guía" también.
+            onClick={() => onCambiarBotella(b.id, b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })}
           />
           {/* Rojo = sin cliente (stock) · verde = ya tiene cliente. Al tocarlo se escribe. */}
           <Interruptor
@@ -1121,7 +1122,11 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                 <button type="button" onClick={() => todas("abierto", true)} className="px-2 py-1 rounded border bg-white">
                   Todas con guía
                 </button>
-                <button type="button" onClick={() => todas("en_mexico", true)} className="px-2 py-1 rounded border bg-white">
+                <button
+                  type="button"
+                  onClick={() => setBotellas((bs) => bs.map((b) => ({ ...b, en_mexico: true, abierto: true })))}
+                  className="px-2 py-1 rounded border bg-white"
+                >
                   Todas en México
                 </button>
               </div>
@@ -1290,7 +1295,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                       <Interruptor
                         activo={b.en_mexico}
                         etiqueta="En México"
-                        onClick={() => cambiarB(b.clave, { en_mexico: !b.en_mexico })}
+                        onClick={() => cambiarB(b.clave, b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })}
                       />
                       {!b.finalizada && b.cliente.trim() && b.abierto && b.en_mexico && (
                         <button
@@ -1571,7 +1576,7 @@ function EditorBotella({ orden, botella, onCerrar, onAbrirOrden, onGuardada, onB
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => cambiar({ abierto: !b.abierto })} />
-              <Interruptor activo={b.en_mexico} etiqueta="En México" onClick={() => cambiar({ en_mexico: !b.en_mexico })} />
+              <Interruptor activo={b.en_mexico} etiqueta="En México" onClick={() => cambiar(b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })} />
               {puedeFinalizar && !b.finalizada && (
                 <button
                   type="button"
