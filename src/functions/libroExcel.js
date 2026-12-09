@@ -181,7 +181,7 @@ export async function descargarExcel(ordenes) {
   const titulos = [
     "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Finalizada", "Abierto", "En México", "Perfume", "Cliente",
     "USD", "Tipo de cambio", "MXN", "Importación", "Costo total", "Venta", "Ganancia", "%",
-    "Paquetería", "Guías", "Rastreo",
+    "Paquetería", "Guías", "Rastreo", "Entrega estimada",
   ].map(negrita);
   // Link de rastreo clicable en Excel (la primera guía de la orden).
   const excelTexto = (t) => String(t).replace(/"/g, '""');
@@ -222,6 +222,7 @@ export async function descargarExcel(ordenes) {
         [...new Set(guias.map((g) => g.paqueteria.nombre))].join(", ") || null,
         guias.map((g) => g.guia).join(", ") || null,
         linkRastreo(guias[0]),
+        o.entrega_estimada ? { value: fechaCorta(o.entrega_estimada), type: Date, format: "dd/mm/yyyy" } : null,
       ];
       // Finalizadas en verde, como en tu Excel.
       filas.push(
@@ -245,7 +246,7 @@ export async function descargarExcel(ordenes) {
   const hoy = new Date().toISOString().slice(0, 10);
   await writeXlsxFile(
     [
-      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 12, 10, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26].map((width) => ({ width })) },
+      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 12, 10, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26, 14].map((width) => ({ width })) },
       { sheet: "Resumen por mes", data: resumen, stickyRowsCount: 1, columns: [18, 10, 10, 12, 12, 12].map((width) => ({ width })) },
     ],
   ).toFile(`pedidos-botellas-${hoy}.xlsx`);

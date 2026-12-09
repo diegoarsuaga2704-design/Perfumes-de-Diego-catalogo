@@ -27,6 +27,7 @@ import {
   listaGuias,
   detectarPaqueteria,
   tipoCambioDelDia,
+  avisoEntrega,
   PAQUETERIAS,
 } from "../functions/libroBotellas";
 import { resumenPorMes, resumenStock } from "../functions/libroResumen";
@@ -59,6 +60,7 @@ const FILTROS = [
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
   ["stock", "En stock"],
+  ["llega", "Llega esta semana"],
   ["sin_guia", "Sin guía"],
 ];
 
@@ -106,6 +108,10 @@ export default function AdminLibroBotellas() {
     return libro.filter((o) => {
       if (q && !textoBusqueda(o).includes(q)) return false;
       if (filtro === "pendientes") return o.botellas.some((b) => !b.finalizada);
+      if (filtro === "llega") {
+        const a = avisoEntrega(o);
+        return !!a && a.dias <= 7;
+      }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
       if (filtro === "stock") return o.botellas.some(enStock);
       if (filtro === "sin_guia") return !listaGuias(o.guias).length && o.botellas.some((b) => !b.en_mexico);
@@ -363,6 +369,23 @@ function GuiasLinks({ orden }) {
   );
 }
 
+const TONO_ENTREGA = {
+  atrasado: "bg-red-100 text-red-700 border-red-300",
+  hoy: "bg-amber-100 text-amber-800 border-amber-300",
+  pronto: "bg-blue-50 text-blue-800 border-blue-200",
+  normal: "bg-gray-50 text-gray-700 border-gray-200",
+};
+
+function AvisoEntrega({ orden }) {
+  const a = avisoEntrega(orden);
+  if (!a) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-xs font-semibold ${TONO_ENTREGA[a.tono]}`}>
+      <Truck size={13} /> {a.texto}
+    </span>
+  );
+}
+
 function BadgeFinalizada({ className = "" }) {
   return (
     <span
@@ -404,6 +427,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
         </div>
       </button>
       <div className="px-3 sm:px-4 -mt-1">
+        <AvisoEntrega orden={orden} />
         <GuiasLinks orden={orden} />
         {!listaGuias(orden.guias).length && orden.botellas.some((b) => !b.en_mexico) && (
           <button
@@ -520,6 +544,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     guias: inicial.guias || "",
     paqueteria: inicial.paqueteria || "",
     notas: inicial.notas || "",
+    entrega_estimada: inicial.entrega_estimada || "",
   }));
   const [botellas, setBotellas] = useState(() =>
     inicial.botellas?.length
@@ -753,6 +778,14 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                   </option>
                 ))}
               </select>
+            </Campo>
+            <Campo etiqueta="Entrega estimada (la que dice el rastreo)">
+              <input
+                type="date"
+                value={orden.entrega_estimada || ""}
+                onChange={(e) => setOrden({ ...orden, entrega_estimada: e.target.value })}
+                className={INPUT}
+              />
             </Campo>
           </section>
 

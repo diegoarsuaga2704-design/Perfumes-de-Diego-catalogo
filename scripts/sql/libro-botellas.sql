@@ -91,9 +91,12 @@ update public.libro_botellas b
 -- hacerle a esa botella.
 alter table public.libro_botellas add column if not exists finalizada boolean not null default false;
 
+-- Fecha estimada de entrega de la orden (la de la guía de rastreo).
+alter table public.libro_ordenes add column if not exists entrega_estimada date;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
--- cambio capturados en la página, reconociendo cada orden por
+-- cambio y entrega estimada capturados en la página, reconociendo cada orden por
 -- proveedor + número de orden + fecha.
 -- Las botellas en verde en el Excel llegan como finalizadas (pagadas y
 -- entregadas); una que se finalizó en la página sigue finalizada.
@@ -119,9 +122,9 @@ begin
 
   create temp table _libro_guardado on commit drop as
     select lower(regexp_replace(proveedor, '\s', '', 'g')) || '|' || lower(orden) || '|' || coalesce(fecha::text, '') as clave,
-           guias, paqueteria, notas, tipo_cambio
+           guias, paqueteria, notas, tipo_cambio, entrega_estimada
     from libro_ordenes
-    where guias <> '' or paqueteria is not null or notas <> '';
+    where guias <> '' or paqueteria is not null or notas <> '' or entrega_estimada is not null;
 
   -- Botellas de antes, para conservar su fecha de venta. Se reconocen por
   -- orden + perfume + cuál de ellas es (si la orden trae el mismo perfume
@@ -149,6 +152,7 @@ begin
     update libro_ordenes l
        set guias = g.guias,
            paqueteria = g.paqueteria,
+           entrega_estimada = g.entrega_estimada,
            notas = g.notas,
            tipo_cambio = coalesce(g.tipo_cambio, l.tipo_cambio)
       from _libro_guardado g

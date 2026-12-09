@@ -106,6 +106,33 @@ export function guiasDeOrden(orden) {
   });
 }
 
+// ---------- Entrega estimada ----------
+
+const diaLocal = (d = new Date()) => {
+  const x = new Date(d);
+  x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
+  return x.toISOString().slice(0, 10);
+};
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+/**
+ * Aviso de llegada de la orden: null si no tiene fecha o ya llegó todo.
+ * { texto, tono: "atrasado" | "hoy" | "pronto" | "normal", dias }
+ */
+export function avisoEntrega(orden, hoy = diaLocal()) {
+  if (!orden.entrega_estimada) return null;
+  if (orden.botellas?.length && orden.botellas.every((b) => b.en_mexico || b.finalizada)) return null;
+  const dias = Math.round(
+    (new Date(`${orden.entrega_estimada}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000,
+  );
+  const f = new Date(`${orden.entrega_estimada}T12:00:00`);
+  const fecha = `${DIAS[f.getDay()]} ${f.getDate()} ${f.toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}`;
+  if (dias < 0) return { dias, tono: "atrasado", texto: `Atrasado ${-dias} día${dias === -1 ? "" : "s"} (era ${fecha})` };
+  if (dias === 0) return { dias, tono: "hoy", texto: "Llega hoy" };
+  if (dias === 1) return { dias, tono: "pronto", texto: "Llega mañana" };
+  return { dias, tono: dias <= 7 ? "pronto" : "normal", texto: `Llega ${fecha}` };
+}
+
 // ---------- Tipo de cambio del día de la compra ----------
 
 /**
@@ -185,6 +212,7 @@ const filaOrden = (o) => ({
   guias: listaGuias(o.guias).join("\n"),
   paqueteria: o.paqueteria || null,
   notas: String(o.notas || ""),
+  entrega_estimada: o.entrega_estimada || null,
 });
 
 const filaBotella = (b, ordenId, posicion) => ({
