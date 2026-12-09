@@ -87,10 +87,16 @@ update public.libro_botellas b
    and btrim(b.cliente) <> ''
    and b.fecha_venta is null;
 
+-- Finalizada = pagada y entregada (el verde del Excel): ya no hay nada que
+-- hacerle a esa botella.
+alter table public.libro_botellas add column if not exists finalizada boolean not null default false;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio capturados en la página, reconociendo cada orden por
 -- proveedor + número de orden + fecha.
+-- Las botellas en verde en el Excel llegan como finalizadas (pagadas y
+-- entregadas); una que se finalizó en la página sigue finalizada.
 -- Fecha de venta de cada botella (el Excel no la tiene):
 --   · ya tenía cliente en la página  → conserva su fecha de venta
 --   · estaba en stock y ahora trae cliente → se vendió entre importaciones:
@@ -124,7 +130,7 @@ begin
     select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
              || '|' || lower(btrim(b.perfume))
              || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
-           b.cliente, b.fecha_venta
+           b.cliente, b.fecha_venta, b.finalizada
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
 
@@ -150,11 +156,13 @@ begin
        and g.clave = lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '');
 
     insert into libro_botellas
-      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, fecha_venta)
+      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, fecha_venta)
     select nueva_id,
            x.perfume,
            x.cliente,
            x.costo_usd, x.costo_mxn, x.importacion, x.venta, x.abierto, x.en_mexico, x.posicion,
+           -- Finalizada si está en verde en el Excel o ya se finalizó en la página.
+           x.finalizada or coalesce(a.finalizada, false),
            case
              when btrim(x.cliente) = '' then null
              when a.clave is null then coalesce(nullif(o->>'fecha', '')::date, (now() at time zone 'America/Mexico_City')::date)
@@ -170,6 +178,7 @@ begin
              nullif(b->>'venta', '')::numeric as venta,
              coalesce((b->>'abierto')::boolean, false) as abierto,
              coalesce((b->>'en_mexico')::boolean, false) as en_mexico,
+             coalesce((b->>'finalizada')::boolean, false) as finalizada,
              (n - 1)::int as posicion,
              lower(regexp_replace(coalesce(o->>'proveedor', ''), '\s', '', 'g')) || '|' || lower(coalesce(o->>'orden', '')) || '|' || coalesce(nullif(o->>'fecha', ''), '')
                || '|' || lower(btrim(coalesce(b->>'perfume', '')))

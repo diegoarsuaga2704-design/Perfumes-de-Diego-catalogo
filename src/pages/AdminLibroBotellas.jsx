@@ -55,6 +55,7 @@ const aNumero = (v) => {
 const POR_PAGINA = 25;
 
 const FILTROS = [
+  ["pendientes", "Pendientes"],
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
   ["stock", "En stock"],
@@ -74,7 +75,9 @@ export default function AdminLibroBotellas() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("ordenes");
   const [busqueda, setBusqueda] = useState("");
-  const [filtro, setFiltro] = useState("todas");
+  // Por defecto solo lo que falta: las finalizadas (pagadas y entregadas) ya no
+  // necesitan nada.
+  const [filtro, setFiltro] = useState("pendientes");
   const [limite, setLimite] = useState(POR_PAGINA);
   const [editando, setEditando] = useState(null);
   const [importar, setImportar] = useState(false);
@@ -102,6 +105,7 @@ export default function AdminLibroBotellas() {
     const q = normalizarTexto(busqueda.trim());
     return libro.filter((o) => {
       if (q && !textoBusqueda(o).includes(q)) return false;
+      if (filtro === "pendientes") return o.botellas.some((b) => !b.finalizada);
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
       if (filtro === "stock") return o.botellas.some(enStock);
       if (filtro === "sin_guia") return !listaGuias(o.guias).length && o.botellas.some((b) => !b.en_mexico);
@@ -359,10 +363,21 @@ function GuiasLinks({ orden }) {
   );
 }
 
+function BadgeFinalizada({ className = "" }) {
+  return (
+    <span
+      className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold bg-[#D9EAD3] text-green-800 ${className}`}
+    >
+      ✓ Pagada y entregada
+    </span>
+  );
+}
+
 function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
   const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
   const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
+  const todasFinalizadas = orden.botellas.length > 0 && orden.botellas.every((b) => b.finalizada);
 
   return (
     <article className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -373,6 +388,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
               {orden.proveedor || "Sin proveedor"}
               {orden.orden && <span className="text-gray-500 font-normal"> · #{orden.orden}</span>}
             </p>
+            {todasFinalizadas && <BadgeFinalizada />}
             <p className="text-xs text-gray-500">
               {fechaTexto(orden.fecha)}
               {orden.tipo_cambio ? ` · TC ${Number(orden.tipo_cambio).toFixed(2)}` : ""} · llegaron {llegaron}/
@@ -404,7 +420,10 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
           const g = ganancia(b);
           const stock = enStock(b);
           return (
-            <li key={b.id} className={`px-3 sm:px-4 py-2.5 ${stock && resaltarStock ? "bg-red-50" : ""}`}>
+            <li
+              key={b.id}
+              className={`px-3 sm:px-4 py-2.5 ${b.finalizada ? "bg-[#EEF6EA]" : stock && resaltarStock ? "bg-red-50" : ""}`}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
@@ -425,18 +444,34 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
                   )}
                 </div>
               </div>
-              <div className="flex gap-2 mt-1.5">
-                <Interruptor
-                  activo={b.abierto}
-                  etiqueta="Abierto"
-                  onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })}
-                />
-                <Interruptor
-                  activo={b.en_mexico}
-                  etiqueta="En México"
-                  onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
-                />
-              </div>
+              {b.finalizada ? (
+                !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
+              ) : (
+                <div className="flex flex-wrap gap-2 mt-1.5">
+                  <Interruptor
+                    activo={b.abierto}
+                    etiqueta="Abierto"
+                    onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })}
+                  />
+                  <Interruptor
+                    activo={b.en_mexico}
+                    etiqueta="En México"
+                    onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
+                  />
+                  {!stock && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (confirm(`¿${b.perfume} de ${b.cliente} ya está pagada y entregada?`))
+                          onCambiarBotella(b.id, { finalizada: true, abierto: true, en_mexico: true });
+                      }}
+                      className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
+                    >
+                      ✓ Finalizar
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}
@@ -739,10 +774,25 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                 const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
                 const g = ganancia(x);
                 return (
-                  <div key={b.clave} className="bg-white rounded-lg border border-gray-200 p-3">
+                  <div
+                    key={b.clave}
+                    className={`rounded-lg border p-3 ${b.finalizada ? "bg-[#EEF6EA] border-green-300" : "bg-white border-gray-200"}`}
+                  >
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-gray-500">Botella {i + 1}</span>
-                      {botellas.length > 1 && (
+                      {b.finalizada && (
+                        <span className="flex items-center gap-2">
+                          <BadgeFinalizada />
+                          <button
+                            type="button"
+                            onClick={() => cambiarB(b.clave, { finalizada: false })}
+                            className="text-xs text-gray-600 underline"
+                          >
+                            Reabrir
+                          </button>
+                        </span>
+                      )}
+                      {botellas.length > 1 && !b.finalizada && (
                         <button
                           type="button"
                           onClick={() => setBotellas((bs) => bs.filter((y) => y.clave !== b.clave))}
@@ -753,6 +803,8 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         </button>
                       )}
                     </div>
+                    {/* Finalizada = ya no se cambia nada (se puede reabrir arriba). */}
+                    <fieldset disabled={b.finalizada} className="disabled:opacity-70">
                     <div className="grid grid-cols-2 gap-2.5">
                       <Campo etiqueta="Perfume" className="col-span-2">
                         <input
@@ -831,6 +883,15 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         etiqueta="En México"
                         onClick={() => cambiarB(b.clave, { en_mexico: !b.en_mexico })}
                       />
+                      {!b.finalizada && b.cliente.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => cambiarB(b.clave, { finalizada: true, abierto: true, en_mexico: true })}
+                          className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
+                        >
+                          ✓ Pagada y entregada
+                        </button>
+                      )}
                       <span className="ml-auto text-xs text-gray-600">
                         {x.costo_mxn ? `Costo ${$(costoTotal(x))}` : ""}
                         {g !== null && (
@@ -842,6 +903,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         )}
                       </span>
                     </div>
+                    </fieldset>
                   </div>
                 );
               })}
@@ -954,7 +1016,7 @@ function Resumen({ libro }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Dato titulo={`Ganancia ${anio}`} valor={$(total.ganancia)} verde />
         <Dato titulo={`Vendido ${anio}`} valor={$(total.venta)} />
         <Dato
@@ -963,6 +1025,11 @@ function Resumen({ libro }) {
           nota={`Costaron ${$(stock.costo)} · si se venden: ${$(stock.venta)} (ganancia ${$(stock.venta - stock.costo)})`}
         />
         <Dato titulo="Sin llegar a México" valor={`${stock.sinLlegar} botellas`} />
+        <Dato
+          titulo="Vendidas sin finalizar"
+          valor={`${stock.porFinalizar} botellas`}
+          nota={`Falta cobrar o entregar · ${$(stock.ventaPorFinalizar)}`}
+        />
       </div>
 
       <div className="flex gap-2">
@@ -1094,7 +1161,8 @@ function ImportarExcel({ onCerrar, onListo }) {
           <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-gray-800 space-y-1">
             <p>
               Encontré <b>{leido.ordenes.length} órdenes</b> con <b>{leido.botellas} botellas</b>, del{" "}
-              {fechaTexto(leido.desde)} al {fechaTexto(leido.hasta)}.
+              {fechaTexto(leido.desde)} al {fechaTexto(leido.hasta)}. <b>{leido.finalizadas}</b> están en verde
+              (pagadas y entregadas) y quedan como finalizadas.
             </p>
             <p>
               Esto <b>reemplaza</b> lo que hay en la página con lo del Excel. Se conservan las guías de rastreo, la

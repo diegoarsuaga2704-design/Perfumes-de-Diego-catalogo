@@ -38,21 +38,31 @@ export function resumenPorMes(ordenes) {
   return [...meses.values()].sort((a, b) => b.clave.localeCompare(a.clave));
 }
 
-/** Botellas sin cliente: cuántas, cuánto costaron y en cuánto se venderían. */
+/**
+ * Botellas sin cliente (stock): cuántas, cuánto costaron y en cuánto se
+ * venderían. También las vendidas que aún no se finalizan (falta cobrar o
+ * entregar) y las que no han llegado a México.
+ */
 export function resumenStock(ordenes) {
   let botellas = 0;
   let costo = 0;
   let venta = 0;
   let sinLlegar = 0;
+  let porFinalizar = 0;
+  let ventaPorFinalizar = 0;
   for (const o of ordenes)
     for (const b of o.botellas) {
-      if (!b.en_mexico) sinLlegar++;
-      if (!enStock(b)) continue;
-      botellas++;
-      costo += costoTotal(b);
-      venta += Number(b.venta) || 0;
+      if (!b.en_mexico && !b.finalizada) sinLlegar++;
+      if (enStock(b)) {
+        botellas++;
+        costo += costoTotal(b);
+        venta += Number(b.venta) || 0;
+      } else if (!b.finalizada) {
+        porFinalizar++;
+        ventaPorFinalizar += Number(b.venta) || 0;
+      }
     }
-  return { botellas, costo, venta, sinLlegar };
+  return { botellas, costo, venta, sinLlegar, porFinalizar, ventaPorFinalizar };
 }
 
 export { MESES };

@@ -56,6 +56,52 @@ const COLUMNAS = {
 };
 
 /**
+ * Filas (número de renglón de Excel, empezando en 1) que tienen relleno
+ * VERDE en la columna del perfume. En tu Excel, verde = pagada y entregada.
+ * Se lee directo del archivo, porque los colores no vienen con los datos.
+ */
+async function filasVerdes(archivo, nombreHoja) {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const zip = unzipSync(new Uint8Array(await archivo.arrayBuffer()));
+  const xml = (ruta) => (zip[ruta] ? new DOMParser().parseFromString(strFromU8(zip[ruta]), "application/xml") : null);
+  const porTag = (doc, tag) => [...doc.getElementsByTagNameNS("*", tag)];
+
+  // Hoja → archivo dentro del .xlsx
+  const libro = xml("xl/workbook.xml");
+  const rels = xml("xl/_rels/workbook.xml.rels");
+  if (!libro || !rels) return new Set();
+  const hoja = porTag(libro, "sheet").find((h) => h.getAttribute("name") === nombreHoja);
+  const rid = hoja?.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id") || hoja?.getAttribute("r:id");
+  const destino = porTag(rels, "Relationship").find((r) => r.getAttribute("Id") === rid)?.getAttribute("Target");
+  if (!destino) return new Set();
+  const hojaXml = xml(destino.startsWith("/") ? destino.slice(1) : `xl/${destino}`);
+  const estilos = xml("xl/styles.xml");
+  if (!hojaXml || !estilos) return new Set();
+
+  // Rellenos verdes: más verde que rojo y azul (D9EAD3, B6D7A8, C6EFCE, 00FF00…)
+  const esVerde = (rgb) => {
+    const h = String(rgb || "").slice(-6);
+    if (!/^[0-9a-f]{6}$/i.test(h)) return false;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return g - Math.max(r, b) >= 12;
+  };
+  const fills = porTag(porTag(estilos, "fills")[0] || estilos, "fill").map((f) => {
+    const pf = porTag(f, "patternFill")[0];
+    const fg = pf && porTag(pf, "fgColor")[0];
+    return pf?.getAttribute("patternType") === "solid" && esVerde(fg?.getAttribute("rgb"));
+  });
+  const xfs = porTag(porTag(estilos, "cellXfs")[0] || estilos, "xf").map((x) => fills[Number(x.getAttribute("fillId") || 0)]);
+
+  const verdes = new Set();
+  for (const c of porTag(hojaXml, "c")) {
+    const ref = c.getAttribute("r") || "";
+    if (!/^F\d+$/.test(ref)) continue; // columna del perfume
+    if (xfs[Number(c.getAttribute("s") || 0)]) verdes.add(Number(ref.slice(1)));
+  }
+  return verdes;
+}
+
+/**
  * Lee el Excel y lo agrupa en órdenes (misma orden + proveedor + fecha).
  * Devuelve { ordenes, botellas, avisos }.
  */
@@ -76,10 +122,18 @@ export async function leerExcel(archivo) {
   if (faltan.length) throw new Error(`No encontré las columnas: ${faltan.join(", ")}.`);
 
   const val = (fila, campo) => (col[campo] >= 0 ? fila[col[campo]] : null);
+  let verdes = new Set();
+  try {
+    verdes = await filasVerdes(archivo, hoja.sheet);
+  } catch (e) {
+    console.error("No se pudieron leer los colores del Excel:", e);
+  }
   const grupos = new Map();
   let botellas = 0;
   let anioAnterior = null;
-  for (const fila of hoja.data.slice(1)) {
+  let finalizadas = 0;
+  for (const [i, fila] of hoja.data.entries()) {
+    if (i === 0) continue; // encabezados
     const perfume = texto(val(fila, "perfume"));
     if (!perfume) continue;
     const proveedor = texto(val(fila, "proveedor"));
@@ -97,7 +151,10 @@ export async function leerExcel(archivo) {
       venta: numero(val(fila, "venta")),
       abierto: siNo(val(fila, "abierto")),
       en_mexico: siNo(val(fila, "en_mexico")),
+      // Verde en el Excel = pagada y entregada (renglón de Excel = índice + 1).
+      finalizada: verdes.has(i + 1),
     });
+    if (verdes.has(i + 1)) finalizadas++;
     botellas++;
   }
 
@@ -111,9 +168,10 @@ export async function leerExcel(archivo) {
     return { ...o, tipo_cambio: tc ? Math.round(tc * 100) / 100 : null };
   });
 
-  return { ordenes, botellas };
+  return { ordenes, botellas, finalizadas };
 }
 
+const VERDE = "#D9EAD3";
 const fechaCorta = (iso) => (iso ? new Date(`${iso}T12:00:00`) : null);
 
 /** Descarga todo el libro como Excel (una fila por botella + resumen). */
@@ -121,7 +179,7 @@ export async function descargarExcel(ordenes) {
   const { default: writeXlsxFile } = await import("write-excel-file/browser");
   const negrita = (v) => ({ value: v, fontWeight: "bold" });
   const titulos = [
-    "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Abierto", "En México", "Perfume", "Cliente",
+    "Proveedor", "Orden", "Fecha compra", "Fecha venta", "Finalizada", "Abierto", "En México", "Perfume", "Cliente",
     "USD", "Tipo de cambio", "MXN", "Importación", "Costo total", "Venta", "Ganancia", "%",
     "Paquetería", "Guías", "Rastreo",
   ].map(negrita);
@@ -141,13 +199,14 @@ export async function descargarExcel(ordenes) {
   for (const o of ordenes) {
     const guias = guiasDeOrden(o);
     for (const b of o.botellas) {
-      filas.push([
+      const fila = [
         o.proveedor || null,
         o.orden || null,
         fechaCorta(o.fecha) ? { value: fechaCorta(o.fecha), type: Date, format: "dd/mm/yyyy" } : null,
         !enStock(b) && fechaVentaDe(b, o)
           ? { value: fechaCorta(fechaVentaDe(b, o)), type: Date, format: "dd/mm/yyyy" }
           : null,
+        b.finalizada ? "SÍ" : "NO",
         b.abierto ? "YES" : "NO",
         b.en_mexico ? "YES" : "NO",
         b.perfume || null,
@@ -163,7 +222,17 @@ export async function descargarExcel(ordenes) {
         [...new Set(guias.map((g) => g.paqueteria.nombre))].join(", ") || null,
         guias.map((g) => g.guia).join(", ") || null,
         linkRastreo(guias[0]),
-      ]);
+      ];
+      // Finalizadas en verde, como en tu Excel.
+      filas.push(
+        b.finalizada
+          ? fila.map((c) =>
+              c && typeof c === "object" && !(c instanceof Date)
+                ? { ...c, backgroundColor: VERDE }
+                : { value: c ?? undefined, backgroundColor: VERDE },
+            )
+          : fila,
+      );
     }
   }
 
@@ -176,7 +245,7 @@ export async function descargarExcel(ordenes) {
   const hoy = new Date().toISOString().slice(0, 10);
   await writeXlsxFile(
     [
-      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 12, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26].map((width) => ({ width })) },
+      { sheet: "Pedidos Botellas", data: filas, stickyRowsCount: 1, columns: [16, 14, 12, 12, 10, 8, 9, 28, 20, 9, 9, 10, 10, 11, 10, 10, 7, 12, 30, 26].map((width) => ({ width })) },
       { sheet: "Resumen por mes", data: resumen, stickyRowsCount: 1, columns: [18, 10, 10, 12, 12, 12].map((width) => ({ width })) },
     ],
   ).toFile(`pedidos-botellas-${hoy}.xlsx`);
