@@ -43,6 +43,7 @@ const AdminImagenes = lazy(() => import("./pages/AdminImagenes"));
 const AdminPortada = lazy(() => import("./pages/AdminPortada"));
 const AdminCotizador = lazy(() => import("./pages/AdminCotizador"));
 const AdminPedidosWeb = lazy(() => import("./pages/AdminPedidosWeb"));
+const AdminLibroBotellas = lazy(() => import("./pages/AdminLibroBotellas"));
 const AdminRegalosCalendario = lazy(() => import("./pages/AdminRegalosCalendario"));
 const AdminCalendarioRecomendados = lazy(() => import("./pages/AdminCalendarioRecomendados"));
 const AdminTemporada = lazy(() => import("./pages/AdminTemporada"));
@@ -112,6 +113,17 @@ const router = createBrowserRouter([
     element: (
       <ProtectedAdminRoute>
         <AdminPanel />
+      </ProtectedAdminRoute>
+    ),
+    errorElement: <RouterErrorElement />,
+  },
+
+  // Pedidos de botellas (libro de compras y ventas; antes en Excel)
+  {
+    path: "/admin/pedidos-botellas",
+    element: (
+      <ProtectedAdminRoute>
+        <AdminLibroBotellas />
       </ProtectedAdminRoute>
     ),
     errorElement: <RouterErrorElement />,

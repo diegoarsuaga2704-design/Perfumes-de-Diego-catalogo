@@ -1,0 +1,1093 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  Plus,
+  Search,
+  ExternalLink,
+  X,
+  Trash2,
+  Download,
+  Upload,
+  Truck,
+} from "lucide-react";
+import { formatPrecio } from "../functions/formatPrecio";
+import { normalizarTexto } from "../functions/normalizarTexto";
+import {
+  getLibro,
+  guardarOrden,
+  borrarOrden,
+  actualizarBotella,
+  importarLibro,
+  costoTotal,
+  ganancia,
+  margen,
+  enStock,
+  guiasDeOrden,
+  listaGuias,
+  detectarPaqueteria,
+  tipoCambioDelDia,
+  PAQUETERIAS,
+} from "../functions/libroBotellas";
+import { resumenPorMes, resumenStock } from "../functions/libroResumen";
+
+// Libro de pedidos de botellas: lo que antes era la hoja "Pedidos Botellas"
+// del Excel. En celular, cada orden es una tarjeta; los cálculos (pesos,
+// costo total, ganancia, %) se hacen solos.
+
+const $ = (n) => `$${formatPrecio(Math.round(Number(n) || 0))}`;
+const hoyISO = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+};
+const fechaTexto = (iso) =>
+  iso
+    ? new Date(`${iso}T12:00:00`).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })
+    : "Sin fecha";
+const aNumero = (v) => {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = Number(String(v).replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+const POR_PAGINA = 25;
+
+const FILTROS = [
+  ["todas", "Todas"],
+  ["sin_llegar", "Sin llegar"],
+  ["stock", "En stock"],
+  ["sin_guia", "Sin guía"],
+];
+
+function textoBusqueda(o) {
+  return normalizarTexto(
+    [o.proveedor, o.orden, o.guias, o.notas, ...o.botellas.flatMap((b) => [b.perfume, b.cliente])].join(" "),
+  );
+}
+
+export default function AdminLibroBotellas() {
+  const navigate = useNavigate();
+  const [libro, setLibro] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState("ordenes");
+  const [busqueda, setBusqueda] = useState("");
+  const [filtro, setFiltro] = useState("todas");
+  const [limite, setLimite] = useState(POR_PAGINA);
+  const [editando, setEditando] = useState(null);
+  const [importar, setImportar] = useState(false);
+  const [descargando, setDescargando] = useState(false);
+
+  const cargar = () =>
+    getLibro()
+      .then((l) => {
+        setLibro(l);
+        setError("");
+      })
+      .catch(() =>
+        setError("No se pudo cargar el libro. ¿Ya corriste el SQL de scripts/sql/libro-botellas.sql en Supabase?"),
+      )
+      .finally(() => setCargando(false));
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    cargar();
+  }, []);
+
+  useEffect(() => setLimite(POR_PAGINA), [busqueda, filtro]);
+
+  const filtradas = useMemo(() => {
+    const q = normalizarTexto(busqueda.trim());
+    return libro.filter((o) => {
+      if (q && !textoBusqueda(o).includes(q)) return false;
+      if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
+      if (filtro === "stock") return o.botellas.some(enStock);
+      if (filtro === "sin_guia") return !listaGuias(o.guias).length && o.botellas.some((b) => !b.en_mexico);
+      return true;
+    });
+  }, [libro, busqueda, filtro]);
+
+  // Sugerencias para escribir rápido (proveedores, perfumes y clientes ya usados).
+  const sugerencias = useMemo(() => {
+    const prov = new Set();
+    const perf = new Set();
+    const cli = new Set();
+    for (const o of libro) {
+      if (o.proveedor) prov.add(o.proveedor);
+      for (const b of o.botellas) {
+        if (b.perfume) perf.add(b.perfume);
+        if (b.cliente) cli.add(b.cliente);
+      }
+    }
+    const orden = (s) => [...s].sort((a, b) => a.localeCompare(b, "es"));
+    return { proveedores: orden(prov), perfumes: orden(perf), clientes: orden(cli) };
+  }, [libro]);
+
+  const cambiarBotella = async (ordenId, botellaId, cambios) => {
+    const aplicar = (c) =>
+      setLibro((l) =>
+        l.map((o) =>
+          o.id !== ordenId ? o : { ...o, botellas: o.botellas.map((b) => (b.id === botellaId ? { ...b, ...c } : b)) },
+        ),
+      );
+    const antes = libro.find((o) => o.id === ordenId)?.botellas.find((b) => b.id === botellaId);
+    aplicar(cambios);
+    try {
+      await actualizarBotella(botellaId, cambios);
+    } catch {
+      if (antes) aplicar(Object.fromEntries(Object.keys(cambios).map((k) => [k, antes[k]])));
+      alert("No se pudo guardar el cambio. Revisa tu conexión.");
+    }
+  };
+
+  const descargar = async () => {
+    setDescargando(true);
+    try {
+      const { descargarExcel } = await import("../functions/libroExcel");
+      await descargarExcel(libro);
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo generar el Excel.");
+    } finally {
+      setDescargando(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100 pb-24">
+      <header className="bg-[#2C2C2C] text-white sticky top-0 z-30">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 flex items-center gap-2">
+          <button onClick={() => navigate("/admin")} aria-label="Volver" className="p-2 -ml-2">
+            <ArrowLeft size={20} />
+          </button>
+          <h1 className="text-lg sm:text-xl font-bold flex-1 truncate">Pedidos de botellas</h1>
+          <button
+            onClick={() => setImportar(true)}
+            className="p-2 rounded-md hover:bg-white/10"
+            title="Importar desde Excel"
+            aria-label="Importar desde Excel"
+          >
+            <Upload size={20} />
+          </button>
+          <button
+            onClick={descargar}
+            disabled={descargando || !libro.length}
+            className="p-2 rounded-md hover:bg-white/10 disabled:opacity-40"
+            title="Descargar Excel"
+            aria-label="Descargar Excel"
+          >
+            <Download size={20} />
+          </button>
+        </div>
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 flex gap-1">
+          {[
+            ["ordenes", "Órdenes"],
+            ["resumen", "Resumen"],
+          ].map(([k, t]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 ${
+                tab === k ? "border-[#D4AF7A] text-[#D4AF7A]" : "border-transparent text-gray-300"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4">
+        {cargando && <p className="text-center text-gray-500 py-10">Cargando…</p>}
+        {error && <p className="bg-red-50 text-red-700 rounded-md p-3 text-sm">{error}</p>}
+
+        {!cargando && !error && tab === "ordenes" && (
+          <>
+            <div className="relative">
+              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar perfume, cliente, orden, guía…"
+                className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-gray-300 text-base sm:text-sm"
+              />
+            </div>
+            <div className="flex gap-2 overflow-x-auto py-3 -mx-3 px-3">
+              {FILTROS.map(([k, t]) => (
+                <button
+                  key={k}
+                  onClick={() => setFiltro(k)}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-sm border ${
+                    filtro === k ? "bg-[#A47E3B] text-white border-[#A47E3B]" : "bg-white text-gray-700 border-gray-300"
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {!libro.length && (
+              <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
+                Aún no hay órdenes. Toca <b>+</b> para agregar una, o importa tu Excel con el botón{" "}
+                <Upload size={14} className="inline" /> de arriba.
+              </div>
+            )}
+            {!!libro.length && (
+              <p className="text-xs text-gray-500 mb-2">
+                {filtradas.length} orden{filtradas.length === 1 ? "" : "es"} ·{" "}
+                {filtradas.reduce((s, o) => s + o.botellas.length, 0)} botellas
+              </p>
+            )}
+
+            <div className="space-y-3">
+              {filtradas.slice(0, limite).map((o) => (
+                <OrdenCard
+                  key={o.id}
+                  orden={o}
+                  resaltarStock={filtro === "stock"}
+                  onEditar={() => setEditando(o)}
+                  onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
+                />
+              ))}
+            </div>
+            {filtradas.length > limite && (
+              <button
+                onClick={() => setLimite((l) => l + POR_PAGINA)}
+                className="w-full mt-4 py-3 rounded-lg bg-white border border-gray-300 text-sm font-semibold text-gray-700"
+              >
+                Ver más ({filtradas.length - limite} restantes)
+              </button>
+            )}
+          </>
+        )}
+
+        {!cargando && !error && tab === "resumen" && <Resumen libro={libro} />}
+      </main>
+
+      {tab === "ordenes" && !error && (
+        <button
+          onClick={() => setEditando({})}
+          aria-label="Nueva orden"
+          className="fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-[#A47E3B] text-white shadow-lg flex items-center justify-center hover:bg-[#8b6d32]"
+        >
+          <Plus size={28} />
+        </button>
+      )}
+
+      {editando && (
+        <EditorOrden
+          inicial={editando}
+          sugerencias={sugerencias}
+          onCerrar={() => setEditando(null)}
+          onGuardado={async () => {
+            setEditando(null);
+            await cargar();
+          }}
+        />
+      )}
+
+      {importar && (
+        <ImportarExcel
+          onCerrar={() => setImportar(false)}
+          onListo={async () => {
+            setImportar(false);
+            setCargando(true);
+            await cargar();
+          }}
+        />
+      )}
+
+      <datalist id="libro-proveedores">
+        {sugerencias.proveedores.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      <datalist id="libro-perfumes">
+        {sugerencias.perfumes.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      <datalist id="libro-clientes">
+        {sugerencias.clientes.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function Interruptor({ activo, etiqueta, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-2 py-1 rounded-md text-xs font-semibold border ${
+        activo ? "bg-green-100 text-green-800 border-green-300" : "bg-red-100 text-red-700 border-red-300"
+      }`}
+    >
+      {etiqueta}: {activo ? "Sí" : "No"}
+    </button>
+  );
+}
+
+function GuiasLinks({ orden }) {
+  const guias = guiasDeOrden(orden);
+  if (!guias.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 mt-2">
+      {guias.map((g) => (
+        <a
+          key={g.guia}
+          href={g.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white pl-1 pr-2 py-1 text-xs text-gray-800 hover:border-[#A47E3B] max-w-full"
+        >
+          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${g.paqueteria.color}`}>
+            {g.paqueteria.nombre}
+          </span>
+          <span className="truncate">{/^https?:/i.test(g.guia) ? "Rastrear" : g.guia}</span>
+          <ExternalLink size={12} className="shrink-0" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock }) {
+  const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
+  const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
+  const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
+
+  return (
+    <article className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <button type="button" onClick={onEditar} className="w-full text-left p-3 sm:p-4 hover:bg-gray-50">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-semibold text-gray-900 truncate">
+              {orden.proveedor || "Sin proveedor"}
+              {orden.orden && <span className="text-gray-500 font-normal"> · #{orden.orden}</span>}
+            </p>
+            <p className="text-xs text-gray-500">
+              {fechaTexto(orden.fecha)}
+              {orden.tipo_cambio ? ` · TC ${Number(orden.tipo_cambio).toFixed(2)}` : ""} · llegaron {llegaron}/
+              {orden.botellas.length}
+            </p>
+          </div>
+          {vendidas.length > 0 && (
+            <div className="text-right shrink-0">
+              <p className={`font-bold ${gananciaOrden >= 0 ? "text-green-700" : "text-red-600"}`}>{$(gananciaOrden)}</p>
+              <p className="text-[11px] text-gray-500">ganancia</p>
+            </div>
+          )}
+        </div>
+      </button>
+      <div className="px-3 sm:px-4 -mt-1">
+        <GuiasLinks orden={orden} />
+        {!listaGuias(orden.guias).length && orden.botellas.some((b) => !b.en_mexico) && (
+          <button
+            type="button"
+            onClick={onEditar}
+            className="mt-2 inline-flex items-center gap-1 text-xs text-[#A47E3B] font-semibold"
+          >
+            <Truck size={14} /> Agregar guía de rastreo
+          </button>
+        )}
+      </div>
+      <ul className="divide-y divide-gray-100 mt-2">
+        {orden.botellas.map((b) => {
+          const g = ganancia(b);
+          const stock = enStock(b);
+          return (
+            <li key={b.id} className={`px-3 sm:px-4 py-2.5 ${stock && resaltarStock ? "bg-red-50" : ""}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
+                  <p className={`text-xs ${stock ? "text-red-600 font-semibold" : "text-gray-600"}`}>
+                    {stock ? "En stock (sin cliente)" : b.cliente}
+                  </p>
+                </div>
+                <div className="text-right shrink-0 text-xs text-gray-600">
+                  {b.venta ? <p className="text-sm font-semibold text-gray-900">{$(b.venta)}</p> : null}
+                  {g !== null && (
+                    <p className={g >= 0 ? "text-green-700" : "text-red-600"}>
+                      {g >= 0 ? "+" : ""}
+                      {$(g)} ({Math.round(margen(b))}%)
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex gap-2 mt-1.5">
+                <Interruptor
+                  activo={b.abierto}
+                  etiqueta="Abierto"
+                  onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })}
+                />
+                <Interruptor
+                  activo={b.en_mexico}
+                  etiqueta="En México"
+                  onClick={() => onCambiarBotella(b.id, { en_mexico: !b.en_mexico })}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+const botellaVacia = () => ({
+  clave: Math.random().toString(36).slice(2),
+  perfume: "",
+  cliente: "",
+  costo_usd: "",
+  costo_mxn: "",
+  importacion: "",
+  venta: "",
+  abierto: false,
+  en_mexico: false,
+  mxnAuto: true,
+});
+
+const redondear2 = (n) => Math.round(n * 100) / 100;
+
+function Campo({ etiqueta, children, className = "" }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="block text-xs font-medium text-gray-600 mb-1">{etiqueta}</span>
+      {children}
+    </label>
+  );
+}
+
+const INPUT =
+  "w-full border border-gray-300 rounded-md px-2.5 py-2 text-base sm:text-sm focus:ring-2 focus:ring-[#A47E3B] focus:outline-none";
+
+function EditorOrden({ inicial, onCerrar, onGuardado }) {
+  const nueva = !inicial.id;
+  const [orden, setOrden] = useState(() => ({
+    id: inicial.id,
+    proveedor: inicial.proveedor || "",
+    orden: inicial.orden || "",
+    fecha: inicial.fecha || hoyISO(),
+    tipo_cambio: inicial.tipo_cambio ?? "",
+    guias: inicial.guias || "",
+    paqueteria: inicial.paqueteria || "",
+    notas: inicial.notas || "",
+  }));
+  const [botellas, setBotellas] = useState(() =>
+    inicial.botellas?.length
+      ? inicial.botellas.map((b) => ({
+          ...b,
+          clave: String(b.id),
+          costo_usd: b.costo_usd ?? "",
+          costo_mxn: b.costo_mxn ?? "",
+          importacion: b.importacion ?? "",
+          venta: b.venta ?? "",
+          // Pesos calculados solos solo si coinciden con dólares × tipo de cambio.
+          mxnAuto:
+            b.costo_mxn === null ||
+            (inicial.tipo_cambio && b.costo_usd && Math.abs(b.costo_usd * inicial.tipo_cambio - b.costo_mxn) < 0.5),
+        }))
+      : [botellaVacia()],
+  );
+  const [buscandoTC, setBuscandoTC] = useState(false);
+  const [avisoTC, setAvisoTC] = useState("");
+  const [repartir, setRepartir] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  const tcPedido = useRef(false);
+
+  const tc = aNumero(orden.tipo_cambio);
+
+  const buscarTC = async (fecha) => {
+    setBuscandoTC(true);
+    setAvisoTC("");
+    const v = await tipoCambioDelDia(fecha);
+    setBuscandoTC(false);
+    if (v) {
+      cambiarTC(v);
+      setAvisoTC(`Tipo de cambio del ${fechaTexto(fecha)} (Banco Central Europeo). Puedes cambiarlo.`);
+    } else setAvisoTC("No se pudo obtener el tipo de cambio. Escríbelo tú.");
+  };
+
+  // Orden nueva: llena el tipo de cambio del día una sola vez. Después queda fijo.
+  useEffect(() => {
+    if (nueva && !tcPedido.current && !orden.tipo_cambio && orden.fecha) {
+      tcPedido.current = true;
+      buscarTC(orden.fecha);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cambiarTC = (valor) => {
+    setOrden((o) => ({ ...o, tipo_cambio: valor }));
+    const t = aNumero(valor);
+    if (t)
+      setBotellas((bs) =>
+        bs.map((b) =>
+          b.mxnAuto && aNumero(b.costo_usd) !== null ? { ...b, costo_mxn: redondear2(aNumero(b.costo_usd) * t) } : b,
+        ),
+      );
+  };
+
+  const cambiarB = (clave, cambios) =>
+    setBotellas((bs) =>
+      bs.map((b) => {
+        if (b.clave !== clave) return b;
+        const n = { ...b, ...cambios };
+        if ("costo_usd" in cambios && n.mxnAuto && tc && aNumero(n.costo_usd) !== null)
+          n.costo_mxn = redondear2(aNumero(n.costo_usd) * tc);
+        return n;
+      }),
+    );
+
+  const aplicarRepartir = () => {
+    const total = aNumero(repartir);
+    const conPerfume = botellas.filter((b) => b.perfume.trim()).length || botellas.length;
+    if (!total || !conPerfume) return;
+    const parte = redondear2(total / conPerfume);
+    setBotellas((bs) => bs.map((b) => (b.perfume.trim() || conPerfume === bs.length ? { ...b, importacion: parte } : b)));
+    setRepartir("");
+  };
+
+  const todas = (campo, valor) => setBotellas((bs) => bs.map((b) => ({ ...b, [campo]: valor })));
+
+  const guiasDetectadas = listaGuias(orden.guias).map((g) => ({
+    g,
+    clave: orden.paqueteria || detectarPaqueteria(g),
+  }));
+
+  const guardar = async () => {
+    if (!botellas.some((b) => b.perfume.trim())) {
+      alert("Agrega al menos una botella con su perfume.");
+      return;
+    }
+    setGuardando(true);
+    try {
+      await guardarOrden({
+        ...orden,
+        botellas: botellas.map((b) => ({
+          ...b,
+          costo_usd: aNumero(b.costo_usd),
+          costo_mxn: aNumero(b.costo_mxn),
+          importacion: aNumero(b.importacion),
+          venta: aNumero(b.venta),
+        })),
+      });
+      await onGuardado();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar. Revisa tu conexión e intenta de nuevo.");
+      setGuardando(false);
+    }
+  };
+
+  const borrar = async () => {
+    setGuardando(true);
+    try {
+      await borrarOrden(orden.id);
+      await onGuardado();
+    } catch {
+      alert("No se pudo borrar.");
+      setGuardando(false);
+    }
+  };
+
+  const totales = botellas.reduce(
+    (t, b) => {
+      const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+      t.costo += x.costo_mxn ? costoTotal(x) : 0;
+      t.venta += b.cliente.trim() ? x.venta || 0 : 0;
+      const g = ganancia(x);
+      if (g !== null && b.cliente.trim()) t.ganancia += g;
+      return t;
+    },
+    { costo: 0, venta: 0, ganancia: 0 },
+  );
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 flex sm:items-center sm:justify-center">
+      <div className="bg-gray-50 w-full sm:max-w-3xl sm:rounded-xl sm:max-h-[92vh] h-full sm:h-auto flex flex-col">
+        <div className="flex items-center justify-between px-4 py-3 border-b bg-white sm:rounded-t-xl">
+          <h2 className="font-bold text-gray-900">{nueva ? "Nueva orden" : "Editar orden"}</h2>
+          <button onClick={onCerrar} aria-label="Cerrar" className="p-2 -mr-2">
+            <X size={22} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+          <section className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Proveedor" className="col-span-2 sm:col-span-1">
+              <input
+                list="libro-proveedores"
+                value={orden.proveedor}
+                onChange={(e) => setOrden({ ...orden, proveedor: e.target.value })}
+                className={INPUT}
+              />
+            </Campo>
+            <Campo etiqueta="Número de orden" className="col-span-2 sm:col-span-1">
+              <input
+                value={orden.orden}
+                onChange={(e) => setOrden({ ...orden, orden: e.target.value })}
+                className={INPUT}
+              />
+            </Campo>
+            <Campo etiqueta="Fecha de compra">
+              <input
+                type="date"
+                value={orden.fecha || ""}
+                onChange={(e) => setOrden({ ...orden, fecha: e.target.value })}
+                className={INPUT}
+              />
+            </Campo>
+            <Campo etiqueta="Tipo de cambio (fijo)">
+              <input
+                inputMode="decimal"
+                value={orden.tipo_cambio}
+                onChange={(e) => cambiarTC(e.target.value)}
+                placeholder="17.50"
+                className={INPUT}
+              />
+            </Campo>
+            <div className="col-span-2 -mt-1 text-xs text-gray-500">
+              {buscandoTC ? (
+                "Buscando el tipo de cambio de ese día…"
+              ) : (
+                <>
+                  {avisoTC || "Se guarda con la orden y no cambia aunque el dólar cambie."}{" "}
+                  <button
+                    type="button"
+                    onClick={() => buscarTC(orden.fecha)}
+                    className="text-[#A47E3B] font-semibold underline"
+                  >
+                    Usar el del {fechaTexto(orden.fecha)}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="bg-white rounded-lg border border-gray-200 p-3 space-y-2">
+            <Campo etiqueta="Guías de rastreo (una por renglón; número o link)">
+              <textarea
+                value={orden.guias}
+                onChange={(e) => setOrden({ ...orden, guias: e.target.value })}
+                rows={2}
+                placeholder="Ej. 1Z999AA10123456784"
+                className={INPUT}
+              />
+            </Campo>
+            {guiasDetectadas.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {guiasDetectadas.map(({ g, clave }) => (
+                  <span key={g} className="text-xs text-gray-600">
+                    <span
+                      className={`px-1.5 py-0.5 rounded font-bold ${
+                        (PAQUETERIAS[clave] || PAQUETERIAS.OTRA).color
+                      }`}
+                    >
+                      {clave ? PAQUETERIAS[clave].nombre : "¿?"}
+                    </span>{" "}
+                    {g.length > 26 ? `${g.slice(0, 26)}…` : g}
+                  </span>
+                ))}
+              </div>
+            )}
+            <Campo etiqueta="Paquetería">
+              <select
+                value={orden.paqueteria}
+                onChange={(e) => setOrden({ ...orden, paqueteria: e.target.value })}
+                className={INPUT}
+              >
+                <option value="">Detectar sola por el número</option>
+                {Object.entries(PAQUETERIAS).map(([k, p]) => (
+                  <option key={k} value={k}>
+                    {p.nombre}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="font-semibold text-gray-900">Botellas ({botellas.length})</h3>
+              <div className="flex gap-1.5 text-xs">
+                <button type="button" onClick={() => todas("abierto", true)} className="px-2 py-1 rounded border bg-white">
+                  Todas abiertas
+                </button>
+                <button type="button" onClick={() => todas("en_mexico", true)} className="px-2 py-1 rounded border bg-white">
+                  Todas en México
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {botellas.map((b, i) => {
+                const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+                const g = ganancia(x);
+                return (
+                  <div key={b.clave} className="bg-white rounded-lg border border-gray-200 p-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-gray-500">Botella {i + 1}</span>
+                      {botellas.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setBotellas((bs) => bs.filter((y) => y.clave !== b.clave))}
+                          className="p-1 text-gray-400 hover:text-red-600"
+                          aria-label="Quitar botella"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <Campo etiqueta="Perfume" className="col-span-2">
+                        <input
+                          list="libro-perfumes"
+                          value={b.perfume}
+                          onChange={(e) => cambiarB(b.clave, { perfume: e.target.value })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                      <Campo etiqueta="Cliente (vacío = stock)" className="col-span-2">
+                        <input
+                          list="libro-clientes"
+                          value={b.cliente}
+                          onChange={(e) => cambiarB(b.clave, { cliente: e.target.value })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                      <Campo etiqueta="Costo en dólares">
+                        <input
+                          inputMode="decimal"
+                          value={b.costo_usd}
+                          onChange={(e) => cambiarB(b.clave, { costo_usd: e.target.value })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                      <Campo etiqueta={b.mxnAuto && tc ? `Pesos (× ${tc})` : "Pesos cobrados"}>
+                        <input
+                          inputMode="decimal"
+                          value={b.costo_mxn}
+                          onChange={(e) => cambiarB(b.clave, { costo_mxn: e.target.value, mxnAuto: false })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                      <Campo etiqueta="Importación">
+                        <input
+                          inputMode="decimal"
+                          value={b.importacion}
+                          onChange={(e) => cambiarB(b.clave, { importacion: e.target.value })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                      <Campo etiqueta="Venta">
+                        <input
+                          inputMode="decimal"
+                          value={b.venta}
+                          onChange={(e) => cambiarB(b.clave, { venta: e.target.value })}
+                          className={INPUT}
+                        />
+                      </Campo>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                      <Interruptor
+                        activo={b.abierto}
+                        etiqueta="Abierto"
+                        onClick={() => cambiarB(b.clave, { abierto: !b.abierto })}
+                      />
+                      <Interruptor
+                        activo={b.en_mexico}
+                        etiqueta="En México"
+                        onClick={() => cambiarB(b.clave, { en_mexico: !b.en_mexico })}
+                      />
+                      <span className="ml-auto text-xs text-gray-600">
+                        {x.costo_mxn ? `Costo ${$(costoTotal(x))}` : ""}
+                        {g !== null && (
+                          <b className={g >= 0 ? "text-green-700" : "text-red-600"}>
+                            {" "}
+                            · {g >= 0 ? "+" : ""}
+                            {$(g)} ({Math.round((g / x.costo_mxn) * 100)}%)
+                          </b>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setBotellas((bs) => {
+                  const ultima = bs[bs.length - 1];
+                  // La nueva copia abierto / en México de la anterior (suelen ir iguales).
+                  return [...bs, { ...botellaVacia(), abierto: !!ultima?.abierto, en_mexico: !!ultima?.en_mexico }];
+                })
+              }
+              className="mt-3 w-full py-2.5 rounded-lg border-2 border-dashed border-[#A47E3B] text-[#A47E3B] font-semibold text-sm"
+            >
+              + Agregar botella
+            </button>
+
+            <div className="mt-3 flex items-end gap-2">
+              <Campo etiqueta="Importación total de la orden" className="flex-1">
+                <input
+                  inputMode="decimal"
+                  value={repartir}
+                  onChange={(e) => setRepartir(e.target.value)}
+                  placeholder="Ej. 1500"
+                  className={INPUT}
+                />
+              </Campo>
+              <button
+                type="button"
+                onClick={aplicarRepartir}
+                className="px-3 py-2 rounded-md bg-gray-800 text-white text-sm whitespace-nowrap"
+              >
+                Repartir entre {botellas.filter((b) => b.perfume.trim()).length || botellas.length}
+              </button>
+            </div>
+          </section>
+
+          <Campo etiqueta="Notas">
+            <textarea
+              value={orden.notas}
+              onChange={(e) => setOrden({ ...orden, notas: e.target.value })}
+              rows={2}
+              className={INPUT}
+            />
+          </Campo>
+
+          {!nueva && (
+            <div className="pt-2">
+              {confirmarBorrar ? (
+                <div className="flex items-center gap-2 text-sm">
+                  <span>¿Borrar la orden y sus {botellas.length} botellas?</span>
+                  <button onClick={borrar} className="px-3 py-1.5 rounded bg-red-600 text-white">
+                    Sí, borrar
+                  </button>
+                  <button onClick={() => setConfirmarBorrar(false)} className="px-3 py-1.5 rounded border">
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmarBorrar(true)} className="text-sm text-red-600 underline">
+                  Borrar esta orden
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
+          <div className="flex justify-between text-xs text-gray-600 mb-2">
+            <span>Costo {$(totales.costo)}</span>
+            <span>Venta {$(totales.venta)}</span>
+            <span className={totales.ganancia >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>
+              Ganancia {$(totales.ganancia)}
+            </span>
+          </div>
+          <button
+            onClick={guardar}
+            disabled={guardando}
+            className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-50"
+          >
+            {guardando ? "Guardando…" : "Guardar orden"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function Resumen({ libro }) {
+  const meses = useMemo(() => resumenPorMes(libro), [libro]);
+  const stock = useMemo(() => resumenStock(libro), [libro]);
+  const anios = [...new Set(meses.map((m) => m.anio))].sort((a, b) => b - a);
+  const [anio, setAnio] = useState(anios[0] || new Date().getFullYear());
+  const delAnio = meses.filter((m) => m.anio === anio);
+  const total = delAnio.reduce(
+    (t, m) => ({
+      botellas: t.botellas + m.botellas,
+      vendidas: t.vendidas + m.vendidas,
+      costo: t.costo + m.costo,
+      venta: t.venta + m.venta,
+      ganancia: t.ganancia + m.ganancia,
+    }),
+    { botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0 },
+  );
+  const pct = (g, c) => (c ? `${Math.round((g / c) * 100)}%` : "—");
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Dato titulo={`Ganancia ${anio}`} valor={$(total.ganancia)} verde />
+        <Dato titulo={`Vendido ${anio}`} valor={$(total.venta)} />
+        <Dato
+          titulo="En stock"
+          valor={`${stock.botellas} botellas`}
+          nota={`Costaron ${$(stock.costo)} · si se venden: ${$(stock.venta)} (ganancia ${$(stock.venta - stock.costo)})`}
+        />
+        <Dato titulo="Sin llegar a México" valor={`${stock.sinLlegar} botellas`} />
+      </div>
+
+      <div className="flex gap-2">
+        {anios.map((a) => (
+          <button
+            key={a}
+            onClick={() => setAnio(a)}
+            className={`px-3 py-1.5 rounded-full text-sm border ${
+              anio === a ? "bg-[#A47E3B] text-white border-[#A47E3B]" : "bg-white border-gray-300"
+            }`}
+          >
+            {a}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-xs text-gray-500">
+            <tr>
+              <th className="text-left px-3 py-2">Mes</th>
+              <th className="text-right px-2 py-2">Vendidas</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Costo</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Venta</th>
+              <th className="text-right px-3 py-2">Ganancia</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {delAnio.map((m) => (
+              <tr key={m.clave}>
+                <td className="px-3 py-2.5">{m.etiqueta.split(" ")[0]}</td>
+                <td className="text-right px-2 text-gray-600">
+                  {m.vendidas}
+                  <span className="text-gray-400">/{m.botellas}</span>
+                </td>
+                <td className="text-right px-2 hidden sm:table-cell">{$(m.costo)}</td>
+                <td className="text-right px-2 hidden sm:table-cell">{$(m.venta)}</td>
+                <td className="text-right px-3 font-semibold text-green-700">
+                  {$(m.ganancia)} <span className="text-xs text-gray-400 font-normal">{pct(m.ganancia, m.costo)}</span>
+                </td>
+              </tr>
+            ))}
+            <tr className="bg-gray-50 font-bold">
+              <td className="px-3 py-2.5">Total {anio}</td>
+              <td className="text-right px-2">{total.vendidas}</td>
+              <td className="text-right px-2 hidden sm:table-cell">{$(total.costo)}</td>
+              <td className="text-right px-2 hidden sm:table-cell">{$(total.venta)}</td>
+              <td className="text-right px-3 text-green-700">{$(total.ganancia)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-gray-500">
+        Cada botella cuenta en el mes de la fecha de su orden. Vendidas = con cliente; las de stock no suman
+        ganancia hasta que les pongas cliente.
+      </p>
+    </div>
+  );
+}
+
+function Dato({ titulo, valor, nota, verde }) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-3">
+      <p className="text-xs text-gray-500">{titulo}</p>
+      <p className={`text-lg font-bold ${verde ? "text-green-700" : "text-gray-900"}`}>{valor}</p>
+      {nota && <p className="text-[11px] text-gray-500">{nota}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function ImportarExcel({ onCerrar, onListo }) {
+  const [leido, setLeido] = useState(null);
+  const [estado, setEstado] = useState("");
+  const [trabajando, setTrabajando] = useState(false);
+
+  const leer = async (archivo) => {
+    if (!archivo) return;
+    setTrabajando(true);
+    setEstado("Leyendo el Excel…");
+    try {
+      const { leerExcel } = await import("../functions/libroExcel");
+      const r = await leerExcel(archivo);
+      const fechas = r.ordenes.map((o) => o.fecha).filter(Boolean).sort();
+      setLeido({ ...r, desde: fechas[0], hasta: fechas[fechas.length - 1] });
+      setEstado("");
+    } catch (e) {
+      setEstado(e.message || "No se pudo leer el archivo.");
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  const importar = async () => {
+    setTrabajando(true);
+    setEstado("Importando…");
+    try {
+      await importarLibro(leido.ordenes);
+      await onListo();
+    } catch (e) {
+      console.error(e);
+      setEstado("No se pudo importar. ¿Ya corriste el SQL de libro-botellas.sql en Supabase?");
+      setTrabajando(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center">
+      <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold text-gray-900">Importar desde Excel</h2>
+          <button onClick={onCerrar} aria-label="Cerrar" className="p-1">
+            <X size={20} />
+          </button>
+        </div>
+        <p className="text-sm text-gray-600">
+          Elige tu archivo de Excel. Se lee la hoja <b>Pedidos Botellas</b>.
+        </p>
+        <input
+          type="file"
+          accept=".xlsx"
+          onChange={(e) => leer(e.target.files?.[0])}
+          disabled={trabajando}
+          className="block w-full text-sm"
+        />
+        {leido && (
+          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-gray-800 space-y-1">
+            <p>
+              Encontré <b>{leido.ordenes.length} órdenes</b> con <b>{leido.botellas} botellas</b>, del{" "}
+              {fechaTexto(leido.desde)} al {fechaTexto(leido.hasta)}.
+            </p>
+            <p>
+              Esto <b>reemplaza</b> lo que hay en la página con lo del Excel. Se conservan las guías de rastreo, la
+              paquetería y las notas que ya capturaste aquí.
+            </p>
+          </div>
+        )}
+        {estado && <p className="text-sm text-gray-700">{estado}</p>}
+        <button
+          onClick={importar}
+          disabled={!leido || trabajando}
+          className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-40"
+        >
+          {trabajando && leido ? "Importando…" : "Importar"}
+        </button>
+      </div>
+    </div>
+  );
+}
