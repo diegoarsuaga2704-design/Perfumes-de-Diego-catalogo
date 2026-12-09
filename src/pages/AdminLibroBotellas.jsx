@@ -21,12 +21,15 @@ import {
   guardarOrden,
   borrarOrden,
   actualizarBotella,
+  guardarBotella,
+  borrarBotella,
   importarLibro,
   costoTotal,
   ganancia,
   margen,
   enStock,
   guiasDeOrden,
+  guiasDeBotella,
   listaGuias,
   detectarPaqueteria,
   tipoCambioDelDia,
@@ -102,6 +105,8 @@ export default function AdminLibroBotellas() {
   const [filtro, setFiltro] = useState("pendientes");
   const [limite, setLimite] = useState(POR_PAGINA);
   const [editando, setEditando] = useState(null);
+  // Detalle de UNA botella (al tocar el perfume): { ordenId, botellaId }
+  const [detalle, setDetalle] = useState(null);
   const [importar, setImportar] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
@@ -362,6 +367,7 @@ export default function AdminLibroBotellas() {
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
                   onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
+                  onAbrirBotella={(bid) => setDetalle({ ordenId: o.id, botellaId: bid })}
                   onRastrear={rastreoActivo ? () => rastrear(o.id) : null}
                   rastreando={rastreando.has(o.id)}
                 />
@@ -390,6 +396,36 @@ export default function AdminLibroBotellas() {
           <Plus size={28} />
         </button>
       )}
+
+      {detalle &&
+        (() => {
+          const o = libro.find((x) => x.id === detalle.ordenId);
+          const b = o?.botellas.find((x) => x.id === detalle.botellaId);
+          if (!o || !b) return null;
+          return (
+            <EditorBotella
+              orden={o}
+              botella={b}
+              onCerrar={() => setDetalle(null)}
+              onAbrirOrden={() => {
+                setDetalle(null);
+                setEditando(o);
+              }}
+              onGuardada={(nueva) => {
+                setLibro((l) =>
+                  l.map((x) =>
+                    x.id !== o.id ? x : { ...x, botellas: x.botellas.map((y) => (y.id === nueva.id ? { ...y, ...nueva } : y)) },
+                  ),
+                );
+                setDetalle(null);
+              }}
+              onBorrada={() => {
+                setLibro((l) => l.map((x) => (x.id !== o.id ? x : { ...x, botellas: x.botellas.filter((y) => y.id !== b.id) })));
+                setDetalle(null);
+              }}
+            />
+          );
+        })()}
 
       {editando && (
         <EditorOrden
@@ -534,7 +570,7 @@ function EstadoRastreo({ orden, guias, onRastrear, rastreando }) {
   );
 }
 
-function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
+function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onAbrir }) {
   const g = ganancia(b);
   const stock = enStock(b);
   // Escribir el cliente directo en la tarjeta (botón Cliente).
@@ -554,9 +590,14 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
     <li
       className={`px-3 sm:px-4 py-2.5 ${b.finalizada ? "bg-[#EEF6EA]" : stock && resaltarStock ? "bg-red-50" : ""}`}
     >
-      <div className="flex items-start justify-between gap-3">
+      {/* Tocar el perfume abre el detalle solo de esta botella. */}
+      <button
+        type="button"
+        onClick={onAbrir}
+        className="w-full flex items-start justify-between gap-3 text-left rounded-md -mx-1 px-1 hover:bg-black/5"
+      >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-gray-900">{b.perfume}</p>
+          <p className="text-sm font-medium text-gray-900 underline decoration-black/20 underline-offset-2">{b.perfume}</p>
           {!stock && (
             <p className="text-xs text-gray-600">
               {b.cliente}
@@ -575,7 +616,7 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
             </span>
           )}
         </p>
-      </div>
+      </button>
       {b.finalizada ? (
         !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
       ) : (
@@ -647,7 +688,7 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
 // distinguir dónde termina una y empieza otra.
 const AMARILLO_ORDEN = "bg-[#FFF3D1] border-[#EBD597]";
 
-function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando, amarilla, solo }) {
+function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltarStock, onRastrear, rastreando, amarilla, solo }) {
   // Búsqueda por perfume/cliente: solo esas botellas, con opción de ver todas.
   const [verTodas, setVerTodas] = useState(false);
   const filtrando = !!solo && solo.size < orden.botellas.length && !verTodas;
@@ -736,6 +777,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrea
                   resaltarStock={resaltarStock}
                   todasFinalizadas={todasFinalizadas}
                   onCambiarBotella={onCambiarBotella}
+                  onAbrir={() => onAbrirBotella(b.id)}
                 />
               ))}
             </ul>
@@ -1358,6 +1400,232 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 }
 
 /* ------------------------------------------------------------------ */
+
+// Detalle de UNA botella de una orden (se abre al tocar el perfume).
+function EditorBotella({ orden, botella, onCerrar, onAbrirOrden, onGuardada, onBorrada }) {
+  const tc = Number(orden.tipo_cambio) || null;
+  const [b, setB] = useState(() => ({
+    ...botella,
+    costo_usd: botella.costo_usd ?? "",
+    costo_mxn: botella.costo_mxn ?? "",
+    importacion: botella.importacion ?? "",
+    venta: botella.venta ?? "",
+    fecha_venta: botella.fecha_venta || "",
+    notas: botella.notas || "",
+    mxnAuto:
+      botella.costo_mxn === null ||
+      (tc && botella.costo_usd && Math.abs(botella.costo_usd * tc - botella.costo_mxn) < 0.5),
+  }));
+  const [guardando, setGuardando] = useState(false);
+  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  const guias = guiasDeOrden(orden);
+  const cambiar = (c) =>
+    setB((x) => {
+      const n = { ...x, ...c };
+      if ("costo_usd" in c && n.mxnAuto && tc && aNumero(n.costo_usd) !== null)
+        n.costo_mxn = redondear2(aNumero(n.costo_usd) * tc);
+      return n;
+    });
+  const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+  const g = ganancia(x);
+  const tieneCliente = !!String(b.cliente || "").trim();
+  const puedeFinalizar = tieneCliente && b.abierto && b.en_mexico;
+
+  const guardar = async () => {
+    if (!String(b.perfume || "").trim()) return alert("Escribe el perfume.");
+    setGuardando(true);
+    try {
+      const limpia = {
+        ...b,
+        cliente: String(b.cliente || "").trim(),
+        costo_usd: aNumero(b.costo_usd),
+        costo_mxn: aNumero(b.costo_mxn),
+        importacion: aNumero(b.importacion),
+        venta: aNumero(b.venta),
+        fecha_venta: String(b.cliente || "").trim() ? b.fecha_venta || null : null,
+      };
+      const nueva = await guardarBotella(limpia, orden);
+      onGuardada({ ...limpia, ...(nueva || {}) });
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar. Revisa tu conexión.");
+      setGuardando(false);
+    }
+  };
+
+  const borrar = async () => {
+    setGuardando(true);
+    try {
+      await borrarBotella(b.id);
+      onBorrada();
+    } catch {
+      alert("No se pudo quitar.");
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 flex sm:items-center sm:justify-center">
+      <div className="bg-gray-50 w-full sm:max-w-lg sm:rounded-xl sm:max-h-[92vh] h-full sm:h-auto flex flex-col">
+        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b bg-white sm:rounded-t-xl">
+          <div className="min-w-0">
+            <h2 className="font-bold text-gray-900 truncate">{botella.perfume}</h2>
+            <p className="text-xs text-gray-500 truncate">
+              {orden.proveedor || "Sin proveedor"}
+              {orden.orden ? ` · #${orden.orden}` : ""} · {fechaTexto(orden.fecha)}
+            </p>
+          </div>
+          <button onClick={onCerrar} aria-label="Cerrar" className="p-2 -mr-2 shrink-0">
+            <X size={22} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {b.finalizada && (
+            <div className="flex items-center gap-2">
+              <BadgeFinalizada />
+              <button type="button" onClick={() => cambiar({ finalizada: false })} className="text-xs text-gray-600 underline">
+                Reabrir
+              </button>
+            </div>
+          )}
+          <fieldset disabled={b.finalizada} className="space-y-4 disabled:opacity-70">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Campo etiqueta="Perfume" className="col-span-2">
+                <input
+                  list="libro-perfumes"
+                  value={b.perfume}
+                  onChange={(e) => cambiar({ perfume: e.target.value })}
+                  className={INPUT}
+                />
+              </Campo>
+              <Campo etiqueta="Cliente (vacío = stock)" className="col-span-2">
+                <input
+                  list="libro-clientes"
+                  value={b.cliente}
+                  onChange={(e) => {
+                    const cliente = e.target.value;
+                    cambiar({ cliente, fecha_venta: cliente.trim() ? b.fecha_venta || hoyISO() : "" });
+                  }}
+                  className={INPUT}
+                />
+              </Campo>
+              {tieneCliente && (
+                <Campo etiqueta="Fecha de venta" className="col-span-2">
+                  <input
+                    type="date"
+                    value={b.fecha_venta || ""}
+                    onChange={(e) => cambiar({ fecha_venta: e.target.value })}
+                    className={INPUT}
+                  />
+                </Campo>
+              )}
+              <Campo etiqueta="Costo en dólares">
+                <input inputMode="decimal" value={b.costo_usd} onChange={(e) => cambiar({ costo_usd: e.target.value })} className={INPUT} />
+              </Campo>
+              <Campo etiqueta={b.mxnAuto && tc ? `Pesos (× ${tc})` : "Pesos cobrados"}>
+                <input
+                  inputMode="decimal"
+                  value={b.costo_mxn}
+                  onChange={(e) => cambiar({ costo_mxn: e.target.value, mxnAuto: false })}
+                  className={INPUT}
+                />
+              </Campo>
+              <Campo etiqueta="Importación">
+                <input inputMode="decimal" value={b.importacion} onChange={(e) => cambiar({ importacion: e.target.value })} className={INPUT} />
+              </Campo>
+              <Campo etiqueta="Venta">
+                <input inputMode="decimal" value={b.venta} onChange={(e) => cambiar({ venta: e.target.value })} className={INPUT} />
+              </Campo>
+              {guias.length > 0 && (
+                <Campo etiqueta="Va en la guía" className="col-span-2">
+                  <select
+                    value={b.guia === "" ? "__pendiente" : b.guia && guias.some((y) => y.guia === b.guia) ? b.guia : "__orden"}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const guia = v === "__pendiente" ? "" : v === "__orden" ? null : v;
+                      cambiar({ guia, abierto: guia !== "" });
+                    }}
+                    className={INPUT}
+                  >
+                    <option value="__orden">
+                      {guias.length === 1 ? `La de la orden (${guias[0].guia.slice(-8)})` : "Sin asignar (todas las de la orden)"}
+                    </option>
+                    {guias.length > 1 &&
+                      guias.map((y) => (
+                        <option key={y.guia} value={y.guia}>
+                          {y.paqueteria.nombre} …{y.guia.slice(-8)}
+                        </option>
+                      ))}
+                    <option value="__pendiente">Aún no se envía</option>
+                  </select>
+                </Campo>
+              )}
+              <Campo etiqueta="Notas" className="col-span-2">
+                <textarea value={b.notas} onChange={(e) => cambiar({ notas: e.target.value })} rows={2} className={INPUT} />
+              </Campo>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => cambiar({ abierto: !b.abierto })} />
+              <Interruptor activo={b.en_mexico} etiqueta="En México" onClick={() => cambiar({ en_mexico: !b.en_mexico })} />
+              {puedeFinalizar && !b.finalizada && (
+                <button
+                  type="button"
+                  onClick={() => cambiar({ finalizada: true })}
+                  className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
+                >
+                  ✓ Pagada y entregada
+                </button>
+              )}
+            </div>
+          </fieldset>
+
+          <GuiasLinks orden={orden} solo={guiasDeBotella(orden, b)} />
+
+          <div className="flex items-center justify-between pt-1">
+            <button type="button" onClick={onAbrirOrden} className="text-sm text-[#A47E3B] font-semibold underline">
+              Ver orden completa
+            </button>
+            {confirmarBorrar ? (
+              <span className="flex items-center gap-2 text-sm">
+                ¿Quitar?
+                <button onClick={borrar} className="px-2.5 py-1 rounded bg-red-600 text-white">
+                  Sí
+                </button>
+                <button onClick={() => setConfirmarBorrar(false)} className="px-2.5 py-1 rounded border">
+                  No
+                </button>
+              </span>
+            ) : (
+              !b.finalizada && (
+                <button type="button" onClick={() => setConfirmarBorrar(true)} className="text-sm text-red-600 underline">
+                  Quitar de la orden
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
+          <div className="flex justify-between text-xs text-gray-600 mb-2">
+            <span>Costo {x.costo_mxn ? $(costoTotal(x)) : "—"}</span>
+            <span>Venta {x.venta ? $(x.venta) : "—"}</span>
+            <span className={g === null ? "" : g >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>
+              Ganancia {g === null ? "—" : `${$(g)} (${Math.round((g / x.costo_mxn) * 100)}%)`}
+            </span>
+          </div>
+          <button
+            onClick={guardar}
+            disabled={guardando}
+            className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-50"
+          >
+            {guardando ? "Guardando…" : "Guardar"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Resumen({ libro }) {
   const meses = useMemo(() => resumenPorMes(libro), [libro]);

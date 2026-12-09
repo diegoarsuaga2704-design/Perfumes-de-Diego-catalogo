@@ -325,6 +325,33 @@ export async function actualizarBotella(id, cambios) {
 }
 
 /**
+ * Guarda una sola botella (el detalle que se abre al tocar el perfume).
+ * Devuelve la fila como quedó guardada.
+ */
+export async function guardarBotella(b, orden) {
+  const guias = listaGuias(orden.guias);
+  const guia = b.guia && !guias.includes(b.guia) ? null : b.guia ?? null;
+  const { orden_id, posicion, ...fila } = filaBotella({ ...b, guia }, b.orden_id, b.posicion);
+  void orden_id;
+  void posicion;
+  if (guia === "") fila.abierto = false;
+  const { data, error } = await supabase
+    .from("libro_botellas")
+    .update(fila)
+    .eq("id", b.id)
+    .select(COLS_BOTELLA)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/** Quita una botella de su orden. */
+export async function borrarBotella(id) {
+  const { error } = await supabase.from("libro_botellas").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/**
  * Reemplaza todo el libro con lo leído del Excel, en una sola operación.
  * Conserva las guías, paquetería y notas que ya se capturaron en la página
  * (se reconocen por proveedor + número de orden + fecha).
