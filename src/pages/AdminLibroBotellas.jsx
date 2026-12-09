@@ -595,12 +595,13 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
               setEditandoCliente(true);
             }}
           />
-          {!stock && (
+          {/* Solo se finaliza con todo en Sí: guía, en México y cliente. */}
+          {!stock && b.abierto && b.en_mexico && (
             <button
               type="button"
               onClick={() => {
                 if (confirm(`¿${b.perfume} de ${b.cliente} ya está pagada y entregada?`))
-                  onCambiarBotella(b.id, { finalizada: true, abierto: true, en_mexico: true });
+                  onCambiarBotella(b.id, { finalizada: true });
               }}
               className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
             >
@@ -1245,10 +1246,10 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         etiqueta="En México"
                         onClick={() => cambiarB(b.clave, { en_mexico: !b.en_mexico })}
                       />
-                      {!b.finalizada && b.cliente.trim() && (
+                      {!b.finalizada && b.cliente.trim() && b.abierto && b.en_mexico && (
                         <button
                           type="button"
-                          onClick={() => cambiarB(b.clave, { finalizada: true, abierto: true, en_mexico: true })}
+                          onClick={() => cambiarB(b.clave, { finalizada: true })}
                           className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
                         >
                           ✓ Pagada y entregada
