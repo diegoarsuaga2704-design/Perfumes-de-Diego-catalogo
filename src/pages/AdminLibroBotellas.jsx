@@ -547,15 +547,17 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
             </p>
           )}
         </div>
-        <div className="text-right shrink-0 text-xs text-gray-600">
-          {b.venta ? <p className="text-sm font-semibold text-gray-900">{$(b.venta)}</p> : null}
+        {/* Venta y ganancia en un solo renglón: así la fila no queda más alta
+            que el nombre del perfume y los botones quedan pegados. */}
+        <p className="text-right shrink-0 text-xs text-gray-600 flex flex-wrap justify-end items-baseline gap-x-1.5">
+          {b.venta ? <span className="text-sm font-semibold text-gray-900">{$(b.venta)}</span> : null}
           {g !== null && (
-            <p className={g >= 0 ? "text-green-700" : "text-red-600"}>
+            <span className={g >= 0 ? "text-green-700" : "text-red-600"}>
               {g >= 0 ? "+" : ""}
               {$(g)} ({Math.round(margen(b))}%)
-            </p>
+            </span>
           )}
-        </div>
+        </p>
       </div>
       {b.finalizada ? (
         !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
