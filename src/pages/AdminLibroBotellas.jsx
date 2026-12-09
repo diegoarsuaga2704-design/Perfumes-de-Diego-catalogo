@@ -12,6 +12,7 @@ import {
   Truck,
   RefreshCw,
   Package,
+  Copy,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -1007,16 +1008,41 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                           </button>
                         </span>
                       )}
-                      {botellas.length > 1 && !b.finalizada && (
+                      <span className="flex items-center gap-1">
+                        {/* Copiar: otra igual justo abajo (mismo perfume, costo, venta y guía; sin cliente). */}
                         <button
                           type="button"
-                          onClick={() => setBotellas((bs) => bs.filter((y) => y.clave !== b.clave))}
-                          className="p-1 text-gray-400 hover:text-red-600"
-                          aria-label="Quitar botella"
+                          onClick={() =>
+                            setBotellas((bs) => {
+                              const i = bs.findIndex((y) => y.clave === b.clave);
+                              const copia = {
+                                ...b,
+                                id: undefined,
+                                clave: Math.random().toString(36).slice(2),
+                                cliente: "",
+                                fecha_venta: "",
+                                finalizada: false,
+                                notas: "",
+                              };
+                              return [...bs.slice(0, i + 1), copia, ...bs.slice(i + 1)];
+                            })
+                          }
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-gray-300 text-xs text-gray-700 hover:border-[#A47E3B]"
+                          aria-label="Copiar botella"
                         >
-                          <Trash2 size={16} />
+                          <Copy size={14} /> Copiar
                         </button>
-                      )}
+                        {botellas.length > 1 && !b.finalizada && (
+                          <button
+                            type="button"
+                            onClick={() => setBotellas((bs) => bs.filter((y) => y.clave !== b.clave))}
+                            className="p-1 text-gray-400 hover:text-red-600"
+                            aria-label="Quitar botella"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </span>
                     </div>
                     {/* Finalizada = ya no se cambia nada (se puede reabrir arriba). */}
                     <fieldset disabled={b.finalizada} className="disabled:opacity-70">
