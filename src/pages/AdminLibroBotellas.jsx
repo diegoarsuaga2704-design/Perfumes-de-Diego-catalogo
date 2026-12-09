@@ -337,8 +337,9 @@ export default function AdminLibroBotellas() {
             )}
 
             <div className="space-y-3">
-              {filtradas.slice(0, limite).map((o) => (
+              {filtradas.slice(0, limite).map((o, i) => (
                 <OrdenCard
+                  amarilla={i % 2 === 1}
                   key={o.id}
                   orden={o}
                   resaltarStock={filtro === "stock"}
@@ -569,15 +570,25 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella }) {
   );
 }
 
-function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando }) {
+// Como en tu Excel: las órdenes se intercalan blanco / amarillo muy claro para
+// distinguir dónde termina una y empieza otra.
+const AMARILLO_ORDEN = "bg-[#FFF9E6] border-[#F3E3B0]";
+
+function OrdenCard({ orden, onEditar, onCambiarBotella, resaltarStock, onRastrear, rastreando, amarilla }) {
   const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
   const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
   const todasFinalizadas = orden.botellas.length > 0 && orden.botellas.every((b) => b.finalizada);
 
   return (
-    <article className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-      <button type="button" onClick={onEditar} className="w-full text-left p-3 sm:p-4 hover:bg-gray-50">
+    <article
+      className={`rounded-xl shadow-sm border overflow-hidden ${amarilla ? AMARILLO_ORDEN : "bg-white border-gray-200"}`}
+    >
+      <button
+        type="button"
+        onClick={onEditar}
+        className={`w-full text-left p-3 sm:p-4 ${amarilla ? "hover:bg-[#FFF3CF]" : "hover:bg-gray-50"}`}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-semibold text-gray-900 truncate">
