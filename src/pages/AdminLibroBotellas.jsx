@@ -1247,12 +1247,17 @@ function OrdenCard({
 
   return (
     <article
-      className={`rounded-xl shadow-sm border overflow-hidden ${amarilla ? AMARILLO_ORDEN : "bg-white border-gray-200"}`}
+      // Orden con todo pagado y entregado: toda la tarjeta en verde.
+      className={`rounded-xl shadow-sm border overflow-hidden ${
+        todasFinalizadas ? "bg-[#EEF6EA] border-green-300" : amarilla ? AMARILLO_ORDEN : "bg-white border-gray-200"
+      }`}
     >
       <button
         type="button"
         onClick={onEditar}
-        className={`w-full text-left p-3 sm:p-4 ${amarilla ? "hover:bg-[#FFEDBD]" : "hover:bg-gray-50"}`}
+        className={`w-full text-left p-3 sm:p-4 ${
+          todasFinalizadas ? "hover:bg-[#E2F0DC]" : amarilla ? "hover:bg-[#FFEDBD]" : "hover:bg-gray-50"
+        }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
