@@ -351,15 +351,6 @@ export default function AdminLibroBotellas() {
               ))}
             </div>
 
-            {!!libro.length && (
-              <button
-                type="button"
-                onClick={() => setEditandoCaja({})}
-                className="w-full mb-3 py-2.5 rounded-lg border-2 border-dashed border-[#A47E3B] text-[#A47E3B] font-semibold text-sm flex items-center justify-center gap-2"
-              >
-                <Package size={18} /> Llegó una caja
-              </button>
-            )}
             {!libro.length && (
               <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
                 Aún no hay órdenes. Toca <b>+</b> para agregar una, o importa tu Excel con el botón{" "}
