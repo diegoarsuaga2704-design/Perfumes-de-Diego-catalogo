@@ -70,6 +70,12 @@ export default function AdminPanel() {
             Desde aquí podrás administrar tu catálogo de perfumes.
           </p>
           <a
+            href="/admin/pedidos-botellas"
+            className="inline-block mt-4 mr-3 bg-[#2C2C2C] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-black"
+          >
+            📦 Pedidos de botellas
+          </a>
+          <a
             href="/admin/pedido-rapido"
             className="inline-block mt-4 bg-[#A47E3B] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[#8b6d32]"
           >
@@ -93,6 +99,25 @@ export default function AdminPanel() {
           >
             👑 Clientes VIP
           </a>
+        </div>
+
+        {/* Sección Pedidos de botellas (lo que antes era el Excel) */}
+        <div className="mb-6">
+          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">
+            Compras y ventas de botellas
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button
+              onClick={() => navigate("/admin/pedidos-botellas")}
+              className="bg-white rounded-xl shadow-sm p-6 border-2 border-[#A47E3B] hover:shadow-md transition-all text-left"
+            >
+              <BookOpen className="text-[#A47E3B] mb-3" size={28} />
+              <h3 className="font-semibold text-gray-900 mb-1">Pedidos de botellas</h3>
+              <p className="text-sm text-gray-600">
+                Órdenes a proveedores, guías de rastreo, cajas, proveedores, clientes, ganancia y resumen por mes
+              </p>
+            </button>
+          </div>
         </div>
 
         {/* Sección Avisos de stock */}
@@ -223,19 +248,6 @@ export default function AdminPanel() {
               </h3>
               <p className="text-sm text-gray-600">
                 De dólares a precio final con IVA, ISR, ganancia y envío, y mensaje para el cliente
-              </p>
-            </button>
-
-            <button
-              onClick={() => navigate("/admin/pedidos-botellas")}
-              className="bg-white rounded-xl shadow-sm p-6 border border-gray-200 hover:shadow-md hover:border-[#A47E3B] transition-all text-left"
-            >
-              <BookOpen className="text-[#A47E3B] mb-3" size={28} />
-              <h3 className="font-semibold text-gray-900 mb-1">
-                Pedidos de botellas
-              </h3>
-              <p className="text-sm text-gray-600">
-                Tus compras a proveedores: guías de rastreo, costo, venta, ganancia y resumen por mes
               </p>
             </button>
 
