@@ -1525,12 +1525,15 @@ function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
           if (b.caja_id && b.caja_id !== inicial.id) return false;
           const posible = b.caja_id === inicial.id || (!b.finalizada && (verLlegadas || !b.en_mexico));
           if (!posible) return false;
-          return !q || coincideOrden || normalizarTexto(`${b.perfume} ${b.cliente}`).includes(q) || sel.has(b.id);
+          // Al buscar solo salen los que coinciden (los ya marcados siguen marcados).
+          return !q || coincideOrden || normalizarTexto(`${b.perfume} ${b.cliente}`).includes(q);
         });
         return { ...o, botellas };
       })
       .filter((o) => o.botellas.length);
-  }, [libro, busqueda, verLlegadas, inicial.id, sel]);
+  }, [libro, busqueda, verLlegadas, inicial.id]);
+  const visibles = new Set(ordenes.flatMap((o) => o.botellas.map((b) => b.id)));
+  const marcadosOcultos = [...sel].filter((id) => !visibles.has(id)).length;
 
   const n = sel.size;
   const total = aNumero(costo) || 0;
@@ -1615,6 +1618,15 @@ function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
             </label>
           </div>
 
+          {busqueda.trim() && marcadosOcultos > 0 && (
+            <p className="text-xs text-gray-600 bg-white border border-gray-200 rounded-md px-3 py-2">
+              Tienes {marcadosOcultos} perfume{marcadosOcultos === 1 ? "" : "s"} marcado{marcadosOcultos === 1 ? "" : "s"} que no
+              salen en esta búsqueda; siguen marcados.{" "}
+              <button type="button" onClick={() => setBusqueda("")} className="text-[#A47E3B] font-semibold underline">
+                Ver todos
+              </button>
+            </p>
+          )}
           {!ordenes.length && (
             <p className="text-sm text-gray-500 text-center py-6">No hay perfumes pendientes de llegar con esa búsqueda.</p>
           )}
