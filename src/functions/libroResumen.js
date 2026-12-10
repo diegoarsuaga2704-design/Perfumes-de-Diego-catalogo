@@ -22,6 +22,7 @@ export function resumenPorMes(ordenes) {
     return meses.get(clave);
   };
   for (const o of ordenes) {
+    if (o.por_comprar) continue; // aún no se compra: no cuenta
     for (const b of o.botellas) {
       if (o.fecha) mesDe(o.fecha).botellas++;
       if (enStock(b)) continue;
@@ -51,7 +52,7 @@ export function resumenStock(ordenes) {
   let porFinalizar = 0;
   let ventaPorFinalizar = 0;
   for (const o of ordenes)
-    for (const b of o.botellas) {
+    for (const b of o.por_comprar ? [] : o.botellas) {
       if (!b.en_mexico && !b.finalizada) sinLlegar++;
       if (enStock(b)) {
         botellas++;

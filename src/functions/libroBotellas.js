@@ -233,6 +233,7 @@ const filaOrden = (o) => ({
   paqueteria: o.paqueteria || null,
   notas: String(o.notas || ""),
   ...entregasDeOrden(o),
+  por_comprar: !!o.por_comprar,
 });
 
 /**
@@ -435,4 +436,25 @@ export async function guardarNotasContacto(id, notas) {
 export async function separarVariante(id, variante, nombre) {
   const { error } = await supabase.rpc("libro_separar_variante", { p_id: id, p_variante: variante, p_nombre: nombre });
   if (error) throw error;
+}
+
+/**
+ * "Ya lo compré": la orden deja de ser "por comprar". Fecha de compra = hoy y
+ * tipo de cambio de hoy (fijo); los pesos de cada botella se recalculan con
+ * ese tipo de cambio si tienen precio en dólares.
+ */
+export async function marcarComprada(orden, { numero, proveedor, fecha, tipoCambio }) {
+  const tc = Number(tipoCambio) || null;
+  return guardarOrden({
+    ...orden,
+    orden: numero,
+    proveedor: proveedor || orden.proveedor,
+    fecha,
+    tipo_cambio: tc ?? orden.tipo_cambio,
+    por_comprar: false,
+    botellas: orden.botellas.map((b) => ({
+      ...b,
+      costo_mxn: tc && Number(b.costo_usd) ? Math.round(Number(b.costo_usd) * tc * 100) / 100 : b.costo_mxn,
+    })),
+  });
 }

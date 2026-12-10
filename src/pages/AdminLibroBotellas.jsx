@@ -31,6 +31,7 @@ import {
   renombrarContacto,
   guardarNotasContacto,
   separarVariante,
+  marcarComprada,
   claveNombre,
   borrarBotella,
   importarLibro,
@@ -79,6 +80,7 @@ const POR_PAGINA = 25;
 
 const FILTROS = [
   ["pendientes", "Pendientes"],
+  ["por_comprar", "Por comprar"],
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
   ["stock", "En stock"],
@@ -147,6 +149,7 @@ function estadisticasContactos(tipo, contactos, libro) {
   const max = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
   for (const o of libro) {
     if (tipo === "proveedor") {
+      if (o.por_comprar) continue;
       const x = st.get(porClave.get(claveNombre(o.proveedor)));
       if (!x) continue;
       x.ordenes++;
@@ -624,7 +627,10 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
     const q = normalizarTexto(busqueda.trim());
     return libro.filter((o) => {
       if (q && !textoBusqueda(o).includes(q)) return false;
-      if (filtro === "pendientes") return o.botellas.some((b) => !b.finalizada);
+      if (filtro === "pendientes") return o.por_comprar || o.botellas.some((b) => !b.finalizada);
+      if (filtro === "por_comprar") return !!o.por_comprar;
+      // Lo de abajo es de órdenes ya compradas.
+      if (o.por_comprar && filtro !== "todas" && filtro !== "stock") return false;
       if (filtro === "llega") {
         return avisosOrden(o).some((a) => a.dias <= 7);
       }
@@ -799,6 +805,12 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
                   onEditar={() => setEditando(o)}
                   onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
                   onAbrirBotella={(bid) => setDetalle({ ordenId: o.id, botellaId: bid })}
+                  onComprada={async ({ numero, proveedor }) => {
+                    const fecha = new Date().toLocaleDateString("en-CA");
+                    const tc = await tipoCambioDelDia(fecha);
+                    await marcarComprada(o, { numero, proveedor, fecha, tipoCambio: tc });
+                    await cargar();
+                  }}
                   onRastrear={rastreoActivo ? () => rastrear(o.id) : null}
                   rastreando={rastreando.has(o.id)}
                 />
@@ -1054,7 +1066,7 @@ function EstadoRastreo({ orden, guias, onRastrear, rastreando }) {
   );
 }
 
-function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onAbrir }) {
+function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onAbrir, porComprar }) {
   const g = ganancia(b);
   const stock = enStock(b);
   // Escribir el cliente directo en la tarjeta (botón Cliente).
@@ -1109,13 +1121,18 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
         !todasFinalizadas && <BadgeFinalizada className="mt-1.5" />
       ) : (
         <div className="flex flex-wrap gap-2 mt-1.5">
-          <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })} />
-          <Interruptor
-            activo={b.en_mexico}
-            etiqueta="En México"
-            // Si ya llegó a México, ya tenía guía: se marca "Con guía" también.
-            onClick={() => onCambiarBotella(b.id, b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })}
-          />
+          {/* Por comprar: todavía no hay guía ni llegada, solo el cliente. */}
+          {!porComprar && (
+            <>
+              <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })} />
+              <Interruptor
+                activo={b.en_mexico}
+                etiqueta="En México"
+                // Si ya llegó a México, ya tenía guía: se marca "Con guía" también.
+                onClick={() => onCambiarBotella(b.id, b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })}
+              />
+            </>
+          )}
           {/* Rojo = sin cliente (stock) · verde = ya tiene cliente. Al tocarlo se escribe. */}
           <Interruptor
             activo={!stock}
@@ -1200,7 +1217,23 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
 // distinguir dónde termina una y empieza otra.
 const AMARILLO_ORDEN = "bg-[#FFF3D1] border-[#EBD597]";
 
-function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltarStock, onRastrear, rastreando, amarilla, solo }) {
+function OrdenCard({
+  orden,
+  onEditar,
+  onCambiarBotella,
+  onAbrirBotella,
+  onComprada,
+  resaltarStock,
+  onRastrear,
+  rastreando,
+  amarilla,
+  solo,
+}) {
+  // "Ya lo compré": pide el número de orden (y proveedor si falta).
+  const [comprando, setComprando] = useState(false);
+  const [numero, setNumero] = useState("");
+  const [prov, setProv] = useState(orden.proveedor || "");
+  const [guardandoCompra, setGuardandoCompra] = useState(false);
   // Búsqueda por perfume/cliente: solo esas botellas, con opción de ver todas.
   const [verTodas, setVerTodas] = useState(false);
   const filtrando = !!solo && solo.size < orden.botellas.length && !verTodas;
@@ -1226,10 +1259,15 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltar
               {orden.orden && <span className="text-gray-500 font-normal"> · #{orden.orden}</span>}
             </p>
             {todasFinalizadas && <BadgeFinalizada />}
+            {orden.por_comprar && (
+              <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold bg-orange-100 text-orange-800 border border-orange-300">
+                🛒 Por comprar
+              </span>
+            )}
             <p className="text-xs text-gray-500">
               {fechaTexto(orden.fecha)}
-              {orden.tipo_cambio ? ` · TC ${Number(orden.tipo_cambio).toFixed(2)}` : ""} · llegaron {llegaron}/
-              {orden.botellas.length}
+              {orden.tipo_cambio ? ` · TC ${Number(orden.tipo_cambio).toFixed(2)}` : ""}
+              {!orden.por_comprar && ` · llegaron ${llegaron}/${orden.botellas.length}`}
             </p>
           </div>
           {vendidas.length > 0 && (
@@ -1240,6 +1278,69 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltar
           )}
         </div>
       </button>
+      {orden.por_comprar && (
+        <div className="px-3 sm:px-4 -mt-1 mb-2">
+          {comprando ? (
+            <form
+              className="rounded-lg border border-orange-300 bg-orange-50 p-3 space-y-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!numero.trim()) return;
+                setGuardandoCompra(true);
+                try {
+                  await onComprada({ numero: numero.trim(), proveedor: prov.trim() });
+                } catch (err) {
+                  alert(err.message || "No se pudo guardar.");
+                  setGuardandoCompra(false);
+                }
+              }}
+            >
+              <p className="text-sm font-semibold text-gray-900">¿Ya lo compraste?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  list="libro-proveedores"
+                  value={prov}
+                  onChange={(e) => setProv(e.target.value)}
+                  placeholder="Proveedor"
+                  className={INPUT}
+                />
+                <input
+                  autoFocus
+                  value={numero}
+                  onChange={(e) => setNumero(e.target.value)}
+                  placeholder="Número de orden"
+                  className={INPUT}
+                />
+              </div>
+              <p className="text-xs text-gray-600">Fecha de compra: hoy, con el tipo de cambio de hoy.</p>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={guardandoCompra || !numero.trim()}
+                  className="px-3 py-1.5 rounded-md bg-orange-600 text-white text-sm font-semibold disabled:opacity-50"
+                >
+                  {guardandoCompra ? "Guardando…" : "Guardar compra"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComprando(false)}
+                  className="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-sm text-gray-700"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setComprando(true)}
+              className="px-3 py-1.5 rounded-md bg-orange-600 text-white text-sm font-semibold"
+            >
+              🛒 Ya lo compré
+            </button>
+          )}
+        </div>
+      )}
       {filtrando && (
         <p className="px-3 sm:px-4 -mt-1 mb-1 text-xs text-gray-500">
           Mostrando {botellasVisibles.length} de {orden.botellas.length} botellas ·{" "}
@@ -1270,6 +1371,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltar
                 </>
               ) : (
                 sinGuias &&
+                !orden.por_comprar &&
                 orden.botellas.some((b) => !b.en_mexico && !b.finalizada) && (
                   <button
                     type="button"
@@ -1290,6 +1392,7 @@ function OrdenCard({ orden, onEditar, onCambiarBotella, onAbrirBotella, resaltar
                   todasFinalizadas={todasFinalizadas}
                   onCambiarBotella={onCambiarBotella}
                   onAbrir={() => onAbrirBotella(b.id)}
+                  porComprar={!!orden.por_comprar}
                 />
               ))}
             </ul>
@@ -1340,6 +1443,8 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     guias: inicial.guias || "",
     paqueteria: inicial.paqueteria || "",
     notas: inicial.notas || "",
+    // Nueva sin número de orden = anotación de un pedido que aún no compras.
+    por_comprar: inicial.id ? !!inicial.por_comprar : true,
     entrega_estimada: inicial.entrega_estimada || "",
     // Fecha estimada por guía. Órdenes de antes: la fecha general para todas.
     entregas: (() => {
@@ -1392,7 +1497,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 
   // Orden nueva: llena el tipo de cambio del día una sola vez. Después queda fijo.
   useEffect(() => {
-    if (nueva && !tcPedido.current && !orden.tipo_cambio && orden.fecha) {
+    if (nueva && !orden.por_comprar && !tcPedido.current && !orden.tipo_cambio && orden.fecha) {
       tcPedido.current = true;
       buscarTC(orden.fecha);
     }
@@ -1508,11 +1613,28 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
             <Campo etiqueta="Número de orden" className="col-span-2 sm:col-span-1">
               <input
                 value={orden.orden}
-                onChange={(e) => setOrden({ ...orden, orden: e.target.value })}
+                onChange={(e) => {
+                  const numero = e.target.value;
+                  // Con número de orden ya está comprada: deja de ser "por comprar".
+                  setOrden({ ...orden, orden: numero, ...(numero.trim() ? { por_comprar: false } : {}) });
+                  if (numero.trim() && orden.por_comprar && !orden.tipo_cambio && !tcPedido.current) {
+                    tcPedido.current = true;
+                    buscarTC(orden.fecha);
+                  }
+                }}
                 className={INPUT}
               />
             </Campo>
-            <Campo etiqueta="Fecha de compra">
+            <label className="col-span-2 flex items-center gap-2 text-sm rounded-md border border-orange-300 bg-orange-50 px-3 py-2">
+              <input
+                type="checkbox"
+                checked={!!orden.por_comprar}
+                onChange={(e) => setOrden({ ...orden, por_comprar: e.target.checked })}
+                className="w-5 h-5 accent-orange-600"
+              />
+              🛒 Todavía no lo compro (por comprar)
+            </label>
+            <Campo etiqueta={orden.por_comprar ? "Fecha en que lo anotaste" : "Fecha de compra"}>
               <input
                 type="date"
                 value={orden.fecha || ""}
@@ -1993,6 +2115,7 @@ function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
       .map((o) => {
         const coincideOrden = q && normalizarTexto(`${o.proveedor} ${o.orden} ${o.guias}`).includes(q);
         const botellas = o.botellas.filter((b) => {
+          if (o.por_comprar) return false;
           if (b.caja_id && b.caja_id !== inicial.id) return false;
           const posible = b.caja_id === inicial.id || (!b.finalizada && (verLlegadas || !b.en_mexico));
           if (!posible) return false;
@@ -2598,8 +2721,9 @@ function ImportarExcel({ onCerrar, onListo }) {
               (pagadas y entregadas) y quedan como finalizadas.
             </p>
             <p>
-              Esto <b>reemplaza</b> lo que hay en la página con lo del Excel. Se conservan las guías de rastreo, la
-              paquetería y las notas que ya capturaste aquí.
+              Esto <b>reemplaza las órdenes del Excel</b> con lo que trae el archivo. Las órdenes que capturaste solo
+              en la página (y las "por comprar") se conservan, igual que las guías, cajas, fechas de venta y
+              finalizadas.
             </p>
           </div>
         )}

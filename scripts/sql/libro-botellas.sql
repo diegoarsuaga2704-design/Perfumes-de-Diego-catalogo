@@ -377,7 +377,24 @@ end;
 $$;
 grant execute on function public.libro_separar_variante(bigint, text, text) to authenticated;
 
--- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
+-- Por comprar: anotaste el pedido de un cliente pero aún no lo compras.
+-- No cuenta en el resumen ni en compras hasta que tocas "Ya lo compré".
+alter table public.libro_ordenes add column if not exists por_comprar boolean not null default false;
+
+-- De dónde viene la orden: 'excel' (importada) o 'pagina' (capturada aquí).
+-- Al importar el Excel solo se reemplazan las del Excel; las de la página
+-- se conservan (salvo que el Excel traiga esa misma orden).
+alter table public.libro_ordenes add column if not exists origen text;
+-- Órdenes que ya existían: las que llegaron juntas en una importación
+-- (misma hora exacta, 10 o más) son del Excel; las demás, de la página.
+update public.libro_ordenes
+   set origen = case
+     when created_at in (select created_at from public.libro_ordenes group by created_at having count(*) >= 10)
+       then 'excel' else 'pagina' end
+ where origen is null;
+alter table public.libro_ordenes alter column origen set default 'pagina';
+
+-- Importar desde el Excel: reemplaza las órdenes del Excel en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio y entrega estimada capturados en la página, reconociendo cada orden por
 -- proveedor + número de orden + fecha.
@@ -408,10 +425,10 @@ begin
   create temp table _libro_guardado on commit drop as
     select lower(regexp_replace(proveedor, '\s', '', 'g')) || '|' || lower(orden) || '|' || coalesce(fecha::text, '') as clave,
            guias, paqueteria, notas, tipo_cambio, entrega_estimada,
-           estado_rastreo, rastreo_entregado, rastreo_actualizado, entregas
+           estado_rastreo, rastreo_entregado, rastreo_actualizado, entregas, por_comprar
     from libro_ordenes
     where guias <> '' or paqueteria is not null or notas <> '' or entrega_estimada is not null
-       or entregas <> '{}'::jsonb;
+       or entregas <> '{}'::jsonb or por_comprar;
 
   -- Botellas de antes, para conservar su fecha de venta. Se reconocen por
   -- orden + perfume + cuál de ellas es (si la orden trae el mismo perfume
@@ -424,15 +441,28 @@ begin
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
 
-  delete from libro_ordenes where id is not null;
+  -- Órdenes que trae el Excel (proveedor oficial + número + fecha).
+  create temp table _libro_claves_excel on commit drop as
+    select distinct lower(regexp_replace(libro_nombre_oficial('proveedor', e->>'proveedor'), '\s', '', 'g'))
+             || '|' || lower(coalesce(e->>'orden', '')) || '|' || coalesce(nullif(e->>'fecha', ''), '') as clave
+    from jsonb_array_elements(p_ordenes) e;
+
+  -- Se reemplazan las del Excel. Las capturadas en la página se conservan,
+  -- salvo que el Excel traiga esa misma orden (entonces manda el Excel, con
+  -- las guías, cajas, fechas y demás que ya tenía en la página).
+  delete from libro_ordenes l
+   where coalesce(l.origen, 'excel') <> 'pagina'
+      or lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '')
+         in (select clave from _libro_claves_excel);
 
   for o in select * from jsonb_array_elements(p_ordenes) loop
-    insert into libro_ordenes (proveedor, orden, fecha, tipo_cambio)
+    insert into libro_ordenes (proveedor, orden, fecha, tipo_cambio, origen)
     values (
       coalesce(o->>'proveedor', ''),
       coalesce(o->>'orden', ''),
       nullif(o->>'fecha', '')::date,
-      nullif(o->>'tipo_cambio', '')::numeric
+      nullif(o->>'tipo_cambio', '')::numeric,
+      'excel'
     )
     returning id into nueva_id;
 
@@ -444,6 +474,7 @@ begin
            rastreo_entregado = g.rastreo_entregado,
            rastreo_actualizado = g.rastreo_actualizado,
            entregas = g.entregas,
+           por_comprar = g.por_comprar,
            notas = g.notas,
            tipo_cambio = coalesce(g.tipo_cambio, l.tipo_cambio)
       from _libro_guardado g
@@ -578,6 +609,14 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Anotaciones sin número de orden capturadas en la página y que aún no
+-- tienen nada en camino: quedan como "Por comprar".
+update public.libro_ordenes o
+   set por_comprar = true
+ where o.origen = 'pagina' and btrim(o.orden) = '' and not o.por_comprar
+   and not exists (select 1 from public.libro_botellas b
+                    where b.orden_id = o.id and (b.en_mexico or b.finalizada or b.abierto));
 
 -- Deja todo lo que ya existe con su nombre oficial.
 update public.libro_ordenes set proveedor = proveedor where btrim(proveedor) <> '';
