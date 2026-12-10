@@ -704,7 +704,6 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
           <p className="text-sm text-gray-900">
             ¿<b>{b.cliente}</b> ya te pagó su <b>{b.perfume}</b> y ya se lo entregaste?
           </p>
-          <p className="text-xs text-gray-600 mt-0.5">Se marca como finalizada y sale de pendientes.</p>
           <div className="flex gap-2 mt-2">
             <button
               type="button"
