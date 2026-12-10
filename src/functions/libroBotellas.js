@@ -397,3 +397,36 @@ export async function borrarCaja(id) {
   const { error } = await supabase.rpc("libro_borrar_caja", { p_id: id });
   if (error) throw error;
 }
+
+// ---------- Proveedores y clientes (nombre oficial + variantes) ----------
+
+/** Misma clave que libro_clave() en Supabase: sin mayúsculas, acentos, espacios ni "s" final. */
+export const claveNombre = (t) =>
+  String(t || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/s$/, "");
+
+export async function getContactos() {
+  const { data, error } = await supabase.from("libro_contactos").select("*").order("nombre");
+  if (error) throw error;
+  return data || [];
+}
+
+/** Junta varios proveedores/clientes en uno; corrige el nombre en todo el libro. */
+export async function unirContactos(destinoId, origenIds) {
+  const { error } = await supabase.rpc("libro_unir_contactos", { p_destino: destinoId, p_origenes: origenIds });
+  if (error) throw error;
+}
+
+export async function renombrarContacto(id, nombre) {
+  const { error } = await supabase.rpc("libro_renombrar_contacto", { p_id: id, p_nombre: nombre });
+  if (error) throw error;
+}
+
+export async function guardarNotasContacto(id, notas) {
+  const { error } = await supabase.from("libro_contactos").update({ notas }).eq("id", id);
+  if (error) throw error;
+}

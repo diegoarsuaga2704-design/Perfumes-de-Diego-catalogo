@@ -26,6 +26,11 @@ import {
   getCajas,
   guardarCaja,
   borrarCaja,
+  getContactos,
+  unirContactos,
+  renombrarContacto,
+  guardarNotasContacto,
+  claveNombre,
   borrarBotella,
   importarLibro,
   costoTotal,
@@ -127,12 +132,363 @@ export default function AdminLibroBotellas() {
   const [filtro, setFiltro] = useState("pendientes");
   const [limite, setLimite] = useState(POR_PAGINA);
   const [editando, setEditando] = useState(null);
-  // Detalle de UNA botella (al tocar el perfume): { ordenId, botellaId }
+  /* ------------------------------------------------------------------ */
+
+// Totales de cada proveedor / cliente (por su nombre oficial y variantes).
+function estadisticasContactos(tipo, contactos, libro) {
+  const deTipo = contactos.filter((c) => c.tipo === tipo);
+  const porClave = new Map();
+  for (const c of deTipo) {
+    porClave.set(c.clave || claveNombre(c.nombre), c.id);
+    for (const a of c.alias || []) porClave.set(a, c.id);
+  }
+  const st = new Map(deTipo.map((c) => [c.id, { ordenes: 0, botellas: 0, comprado: 0, vendido: 0, ganancia: 0, porEntregar: 0, ultima: null }]));
+  const max = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
+  for (const o of libro) {
+    if (tipo === "proveedor") {
+      const x = st.get(porClave.get(claveNombre(o.proveedor)));
+      if (!x) continue;
+      x.ordenes++;
+      x.botellas += o.botellas.length;
+      x.comprado += o.botellas.reduce((t, b) => t + (Number(b.costo_mxn) ? costoTotal(b) : 0), 0);
+      x.ultima = max(x.ultima, o.fecha);
+    } else {
+      for (const b of o.botellas) {
+        if (enStock(b)) continue;
+        const x = st.get(porClave.get(claveNombre(b.cliente)));
+        if (!x) continue;
+        x.botellas++;
+        x.vendido += Number(b.venta) || 0;
+        x.ganancia += ganancia(b) ?? 0;
+        if (porEntregar(b)) x.porEntregar++;
+        x.ultima = max(x.ultima, b.fecha_venta || o.fecha);
+      }
+    }
+  }
+  return st;
+}
+
+// Distancia de edición (para sugerir nombres casi iguales).
+function distancia(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+const KEY_NO_SON = "libro_no_son_el_mismo";
+const leerNoSon = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(KEY_NO_SON) || "[]"));
+  } catch {
+    return new Set();
+  }
+};
+
+function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
+  const [busqueda, setBusqueda] = useState("");
+  const [orden, setOrden] = useState("mas");
+  const [noSon, setNoSon] = useState(leerNoSon);
+  const [uniendo, setUniendo] = useState(null);
+  const st = useMemo(() => estadisticasContactos(tipo, contactos, libro), [tipo, contactos, libro]);
+  const deTipo = contactos.filter((c) => c.tipo === tipo);
+  const proveedor = tipo === "proveedor";
+
+  // "¿Son el mismo?": uno empieza como el otro, o difieren en 1 letra.
+  const sugerencias = useMemo(() => {
+    const lista = contactos.filter((c) => c.tipo === tipo && (c.clave || "").length >= 3);
+    const pares = [];
+    for (let i = 0; i < lista.length; i++)
+      for (let j = i + 1; j < lista.length; j++) {
+        const a = lista[i];
+        const b = lista[j];
+        const ka = a.clave;
+        const kb = b.clave;
+        const prefijo = (ka.length >= 4 && kb.startsWith(ka)) || (kb.length >= 4 && ka.startsWith(kb));
+        const casi = ka.length >= 5 && kb.length >= 5 && distancia(ka, kb) <= 1;
+        if (!prefijo && !casi) continue;
+        const id = [tipo, ...[ka, kb].sort()].join("|");
+        if (noSon.has(id)) continue;
+        pares.push({ id, a, b });
+      }
+    return pares.slice(0, 15);
+  }, [contactos, tipo, noSon]);
+
+  const descartar = (id) => {
+    const n = new Set(noSon);
+    n.add(id);
+    setNoSon(n);
+    try {
+      localStorage.setItem(KEY_NO_SON, JSON.stringify([...n]));
+    } catch {
+      // sin almacenamiento
+    }
+  };
+
+  const q = claveNombre(busqueda);
+  const visibles = deTipo
+    .filter((c) => !q || (c.clave || "").includes(q) || (c.alias || []).some((a) => a.includes(q)))
+    .sort((a, b) => {
+      const x = st.get(a.id);
+      const y = st.get(b.id);
+      if (orden === "az") return a.nombre.localeCompare(b.nombre, "es");
+      if (orden === "reciente") return (y?.ultima || "").localeCompare(x?.ultima || "");
+      return proveedor ? (y?.comprado || 0) - (x?.comprado || 0) : (y?.vendido || 0) - (x?.vendido || 0);
+    });
+
+  if (!contactos.length)
+    return (
+      <p className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
+        Aún no hay lista de {proveedor ? "proveedores" : "clientes"}. Corre el SQL de libro-botellas.sql en Supabase.
+      </p>
+    );
+
+  return (
+    <div className="space-y-3">
+      {sugerencias.length > 0 && (
+        <div className="bg-white rounded-xl border border-amber-300 p-3">
+          <p className="text-sm font-semibold text-gray-900 mb-2">¿Son el mismo?</p>
+          <div className="space-y-2">
+            {sugerencias.map(({ id, a, b }) => {
+              const na = st.get(a.id)?.botellas || 0;
+              const nb = st.get(b.id)?.botellas || 0;
+              const [destino, origen] = na >= nb ? [a, b] : [b, a];
+              return (
+                <div key={id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="flex-1 min-w-0">
+                    <b>{destino.nombre}</b> <span className="text-gray-400">y</span> <b>{origen.nombre}</b>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={uniendo === id}
+                    onClick={async () => {
+                      setUniendo(id);
+                      await onUnir(destino.id, [origen.id]);
+                      setUniendo(null);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-[#A47E3B] text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {uniendo === id ? "Uniendo…" : `Sí, unir como "${destino.nombre}"`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => descartar(id)}
+                    className="px-2.5 py-1 rounded-md border border-gray-300 text-xs text-gray-700"
+                  >
+                    No
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="relative">
+        <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder={proveedor ? "Buscar proveedor…" : "Buscar cliente…"}
+          className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-gray-300 text-base sm:text-sm"
+        />
+      </div>
+      <div className="flex gap-2 overflow-x-auto -mx-3 px-3">
+        {[
+          ["mas", proveedor ? "Más compras" : "Más ventas"],
+          ["reciente", "Más recientes"],
+          ["az", "A-Z"],
+        ].map(([k, t]) => (
+          <button
+            key={k}
+            onClick={() => setOrden(k)}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-sm border ${
+              orden === k ? "bg-[#A47E3B] text-white border-[#A47E3B]" : "bg-white text-gray-700 border-gray-300"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-gray-500">
+        {visibles.length} {proveedor ? "proveedores" : "clientes"}
+      </p>
+
+      <div className="bg-white rounded-xl border border-gray-200 divide-y divide-black/10 overflow-hidden">
+        {visibles.map((c) => {
+          const x = st.get(c.id) || {};
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => onAbrir(c)}
+              className="w-full text-left px-3 sm:px-4 py-2.5 hover:bg-gray-50 flex items-start justify-between gap-3"
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-gray-900">{c.nombre}</span>
+                <span className="block text-xs text-gray-500">
+                  {proveedor
+                    ? `${x.ordenes || 0} órdenes · ${x.botellas || 0} botellas`
+                    : `${x.botellas || 0} botella${x.botellas === 1 ? "" : "s"}`}
+                  {x.ultima ? ` · última ${fechaCorta(x.ultima)}` : ""}
+                  {(c.alias || []).length ? ` · ${(c.alias || []).length} variante${c.alias.length === 1 ? "" : "s"}` : ""}
+                </span>
+                {!proveedor && x.porEntregar > 0 && (
+                  <span className="inline-block mt-1 text-[11px] font-semibold text-amber-800 bg-amber-100 rounded px-1.5 py-0.5">
+                    {x.porEntregar} por entregar
+                  </span>
+                )}
+              </span>
+              <span className="text-right shrink-0">
+                <span className="block text-sm font-bold text-gray-900">{$(proveedor ? x.comprado : x.vendido)}</span>
+                <span className="block text-xs text-gray-500">
+                  {proveedor ? "comprado" : <span className="text-green-700">+{$(x.ganancia)}</span>}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio }) {
+  const proveedor = contacto.tipo === "proveedor";
+  const [nombre, setNombre] = useState(contacto.nombre);
+  const [notas, setNotas] = useState(contacto.notas || "");
+  const [buscar, setBuscar] = useState("");
+  const [unir, setUnir] = useState(() => new Set());
+  const [guardando, setGuardando] = useState(false);
+  const st = useMemo(() => estadisticasContactos(contacto.tipo, contactos, libro), [contacto.tipo, contactos, libro]);
+  const x = st.get(contacto.id) || {};
+  const q = claveNombre(buscar);
+  const otros = contactos
+    .filter((c) => c.tipo === contacto.tipo && c.id !== contacto.id && q && (c.clave || "").includes(q))
+    .slice(0, 12);
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      if (nombre.trim() && nombre.trim() !== contacto.nombre) await renombrarContacto(contacto.id, nombre.trim());
+      if (notas !== (contacto.notas || "")) await guardarNotasContacto(contacto.id, notas);
+      if (unir.size) await unirContactos(contacto.id, [...unir]);
+      await onCambio();
+    } catch (e) {
+      alert(e.message || "No se pudo guardar.");
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-black/40 flex sm:items-center sm:justify-center">
+      <div className="bg-gray-50 w-full sm:max-w-lg sm:rounded-xl sm:max-h-[92vh] h-full sm:h-auto flex flex-col">
+        <div className="flex items-center justify-between px-4 py-3 border-b bg-white sm:rounded-t-xl">
+          <h2 className="font-bold text-gray-900 truncate">{contacto.nombre}</h2>
+          <button onClick={onCerrar} aria-label="Cerrar" className="p-2 -mr-2">
+            <X size={22} />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            {proveedor ? (
+              <>
+                <Dato titulo="Órdenes" valor={x.ordenes || 0} />
+                <Dato titulo="Botellas" valor={x.botellas || 0} />
+                <Dato titulo="Comprado" valor={$(x.comprado)} />
+                <Dato titulo="Última compra" valor={x.ultima ? fechaCorta(x.ultima) : "—"} />
+              </>
+            ) : (
+              <>
+                <Dato titulo="Botellas" valor={x.botellas || 0} />
+                <Dato titulo="Vendido" valor={$(x.vendido)} />
+                <Dato titulo="Ganancia" valor={$(x.ganancia)} verde />
+                <Dato titulo="Por entregar" valor={x.porEntregar || 0} />
+              </>
+            )}
+          </div>
+          <button type="button" onClick={() => onVer(contacto.nombre)} className="text-sm text-[#A47E3B] font-semibold underline">
+            Ver sus {proveedor ? "órdenes" : "botellas"}
+          </button>
+
+          <Campo etiqueta="Nombre oficial">
+            <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} />
+          </Campo>
+          {(contacto.alias || []).length > 0 && (
+            <p className="text-xs text-gray-600">
+              También se reconoce como: {(contacto.alias || []).join(", ")}
+            </p>
+          )}
+
+          <div>
+            <p className="text-xs font-medium text-gray-600 mb-1">Unir con otro nombre que es el mismo</p>
+            <input
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+              placeholder={proveedor ? "Busca el otro proveedor…" : "Busca el otro cliente…"}
+              className={INPUT}
+            />
+            {otros.length > 0 && (
+              <div className="mt-2 bg-white rounded-md border border-gray-200 divide-y divide-gray-100">
+                {otros.map((c) => (
+                  <label key={c.id} className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={unir.has(c.id)}
+                      onChange={() =>
+                        setUnir((u) => {
+                          const n = new Set(u);
+                          n.has(c.id) ? n.delete(c.id) : n.add(c.id);
+                          return n;
+                        })
+                      }
+                      className="w-5 h-5 accent-[#A47E3B]"
+                    />
+                    {c.nombre}
+                    <span className="text-xs text-gray-400 ml-auto">{st.get(c.id)?.botellas || 0} botellas</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {unir.size > 0 && (
+              <p className="text-xs text-amber-800 mt-1">
+                Al guardar, {unir.size} nombre{unir.size === 1 ? "" : "s"} se {unir.size === 1 ? "cambia" : "cambian"} a "
+                {nombre.trim() || contacto.nombre}" en todo el libro.
+              </p>
+            )}
+          </div>
+
+          <Campo etiqueta="Notas">
+            <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className={INPUT} />
+          </Campo>
+        </div>
+        <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
+          <button
+            onClick={guardar}
+            disabled={guardando}
+            className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-50"
+          >
+            {guardando ? "Guardando…" : "Guardar"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Detalle de UNA botella (al tocar el perfume): { ordenId, botellaId }
   const [detalle, setDetalle] = useState(null);
   // Cajas: paquetes con perfumes de varias órdenes (importación repartida).
   const [cajas, setCajas] = useState([]);
   const [editandoCaja, setEditandoCaja] = useState(null);
   const cargarCajas = () => getCajas().then(setCajas).catch(() => setCajas([]));
+  // Proveedores y clientes con su nombre oficial.
+  const [contactos, setContactos] = useState([]);
+  const [editandoContacto, setEditandoContacto] = useState(null);
+  const cargarContactos = () => getContactos().then(setContactos).catch(() => setContactos([]));
   const [importar, setImportar] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
@@ -152,6 +508,7 @@ export default function AdminLibroBotellas() {
     window.scrollTo(0, 0);
     cargar();
     cargarCajas();
+    cargarContactos();
   }, []);
 
   // ---- Rastreo automático (UPS): fecha estimada y estado del paquete ----
@@ -258,9 +615,17 @@ export default function AdminLibroBotellas() {
         if (b.cliente) cli.add(b.cliente);
       }
     }
+    // Con la lista de proveedores/clientes, se sugieren solo los nombres oficiales.
+    const oficiales = (tipo) => contactos.filter((c) => c.tipo === tipo).map((c) => c.nombre);
+    if (contactos.length) {
+      prov.clear();
+      cli.clear();
+      oficiales("proveedor").forEach((n) => prov.add(n));
+      oficiales("cliente").forEach((n) => cli.add(n));
+    }
     const orden = (s) => [...s].sort((a, b) => a.localeCompare(b, "es"));
     return { proveedores: orden(prov), perfumes: orden(perf), clientes: orden(cli) };
-  }, [libro]);
+  }, [libro, contactos]);
 
   const cambiarBotella = async (ordenId, botellaId, cambios) => {
     const aplicar = (c) =>
@@ -318,16 +683,18 @@ export default function AdminLibroBotellas() {
             <Download size={20} />
           </button>
         </div>
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 flex gap-1">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 flex gap-1 overflow-x-auto">
           {[
             ["ordenes", "Órdenes"],
             ["cajas", "Cajas"],
+            ["proveedores", "Proveedores"],
+            ["clientes", "Clientes"],
             ["resumen", "Resumen"],
           ].map(([k, t]) => (
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`px-4 py-2 text-sm font-semibold border-b-2 ${
+              className={`shrink-0 whitespace-nowrap px-3 sm:px-4 py-2 text-sm font-semibold border-b-2 ${
                 tab === k ? "border-[#D4AF7A] text-[#D4AF7A]" : "border-transparent text-gray-300"
               }`}
             >
@@ -414,6 +781,23 @@ export default function AdminLibroBotellas() {
         )}
 
         {!cargando && !error && tab === "resumen" && <Resumen libro={libro} />}
+        {!cargando && !error && (tab === "proveedores" || tab === "clientes") && (
+          <ListaContactos
+            key={tab}
+            tipo={tab === "proveedores" ? "proveedor" : "cliente"}
+            contactos={contactos}
+            libro={libro}
+            onAbrir={setEditandoContacto}
+            onUnir={async (destino, origenes) => {
+              try {
+                await unirContactos(destino, origenes);
+                await Promise.all([cargar(), cargarContactos()]);
+              } catch (e) {
+                alert(`No se pudo unir: ${e.message}`);
+              }
+            }}
+          />
+        )}
         {!cargando && !error && tab === "cajas" && (
           <ListaCajas cajas={cajas} libro={libro} onNueva={() => setEditandoCaja({})} onAbrir={setEditandoCaja} />
         )}
@@ -427,6 +811,25 @@ export default function AdminLibroBotellas() {
         >
           <Plus size={28} />
         </button>
+      )}
+
+      {editandoContacto && (
+        <EditorContacto
+          contacto={editandoContacto}
+          contactos={contactos}
+          libro={libro}
+          onCerrar={() => setEditandoContacto(null)}
+          onVer={(nombre) => {
+            setEditandoContacto(null);
+            setTab("ordenes");
+            setFiltro("todas");
+            setBusqueda(nombre);
+          }}
+          onCambio={async () => {
+            setEditandoContacto(null);
+            await Promise.all([cargar(), cargarContactos()]);
+          }}
+        />
       )}
 
       {editandoCaja && (

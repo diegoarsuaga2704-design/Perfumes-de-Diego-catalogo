@@ -186,6 +186,167 @@ end;
 $$;
 grant execute on function public.libro_borrar_caja(bigint) to authenticated;
 
+-- ============ Proveedores y clientes (nombre oficial + variantes) ============
+-- "Luckyscent", "Lucky scents", "luckyscent" son el mismo: se comparan por una
+-- CLAVE sin mayúsculas, acentos, espacios ni "s" final. Cada proveedor/cliente
+-- tiene un nombre oficial y otras claves (alias) que también son él.
+create or replace function public.libro_clave(t text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(
+           regexp_replace(
+             translate(lower(coalesce(t, '')), 'áàäâãéèëêíìïîóòöôõúùüûñç', 'aaaaaeeeeiiiiooooouuuunc'),
+             '[^a-z0-9]', '', 'g'),
+           's$', '')
+$$;
+
+create table if not exists public.libro_contactos (
+  id bigint generated always as identity primary key,
+  tipo text not null check (tipo in ('proveedor', 'cliente')),
+  nombre text not null,
+  clave text generated always as (public.libro_clave(nombre)) stored,
+  alias text[] not null default '{}',   -- otras claves que son este mismo
+  notas text not null default '',
+  created_at timestamptz not null default now()
+);
+create unique index if not exists libro_contactos_tipo_clave on public.libro_contactos(tipo, clave);
+
+alter table public.libro_contactos enable row level security;
+drop policy if exists "libro_contactos admin" on public.libro_contactos;
+create policy "libro_contactos admin" on public.libro_contactos
+  for all to authenticated
+  using (exists (select 1 from public.admin_users a where a.user_id = auth.uid()))
+  with check (exists (select 1 from public.admin_users a where a.user_id = auth.uid()));
+
+-- Nombre oficial de un proveedor/cliente. Si es nuevo, se da de alta tal cual.
+create or replace function public.libro_nombre_oficial(p_tipo text, p_nombre text)
+returns text
+language plpgsql
+set search_path = public
+as $$
+declare
+  k text := libro_clave(p_nombre);
+  n text;
+begin
+  if btrim(coalesce(p_nombre, '')) = '' or k = '' then
+    return btrim(coalesce(p_nombre, ''));
+  end if;
+  select c.nombre into n from libro_contactos c
+   where c.tipo = p_tipo and (c.clave = k or k = any(c.alias))
+   limit 1;
+  if n is null then
+    insert into libro_contactos (tipo, nombre) values (p_tipo, btrim(p_nombre)) on conflict do nothing;
+    return btrim(p_nombre);
+  end if;
+  return n;
+end;
+$$;
+
+-- Al guardar una orden o botella, el proveedor/cliente queda con su nombre oficial.
+create or replace function public.libro_ordenes_proveedor_oficial()
+returns trigger language plpgsql as $$
+begin
+  new.proveedor := libro_nombre_oficial('proveedor', new.proveedor);
+  return new;
+end;
+$$;
+drop trigger if exists libro_ordenes_proveedor_oficial on public.libro_ordenes;
+create trigger libro_ordenes_proveedor_oficial
+  before insert or update of proveedor on public.libro_ordenes
+  for each row execute function public.libro_ordenes_proveedor_oficial();
+
+create or replace function public.libro_botellas_cliente_oficial()
+returns trigger language plpgsql as $$
+begin
+  new.cliente := libro_nombre_oficial('cliente', new.cliente);
+  return new;
+end;
+$$;
+drop trigger if exists libro_botellas_cliente_oficial on public.libro_botellas;
+create trigger libro_botellas_cliente_oficial
+  before insert or update of cliente on public.libro_botellas
+  for each row execute function public.libro_botellas_cliente_oficial();
+
+-- Une varios proveedores/clientes en uno (sin revisar permisos: uso interno).
+create or replace function public.libro_unir_contactos_interno(p_destino bigint, p_origenes bigint[])
+returns void
+language plpgsql
+set search_path = public
+as $$
+declare
+  d libro_contactos%rowtype;
+  claves text[];
+begin
+  select * into d from libro_contactos where id = p_destino;
+  if d.id is null then raise exception 'No existe ese contacto'; end if;
+  select coalesce(array_agg(distinct k), '{}') into claves from (
+    select c.clave as k from libro_contactos c where c.id = any(p_origenes) and c.id <> d.id and c.tipo = d.tipo
+    union
+    select unnest(c.alias) from libro_contactos c where c.id = any(p_origenes) and c.id <> d.id and c.tipo = d.tipo
+  ) x;
+  delete from libro_contactos where id = any(p_origenes) and id <> d.id and tipo = d.tipo;
+  update libro_contactos
+     set alias = coalesce((select array_agg(distinct a) from unnest(alias || claves) a where a <> d.clave), '{}')
+   where id = d.id;
+  if d.tipo = 'proveedor' then
+    update libro_ordenes set proveedor = d.nombre where libro_clave(proveedor) = any(claves);
+  else
+    update libro_botellas set cliente = d.nombre where libro_clave(cliente) = any(claves);
+  end if;
+end;
+$$;
+revoke execute on function public.libro_unir_contactos_interno(bigint, bigint[]) from public;
+
+create or replace function public.libro_unir_contactos(p_destino bigint, p_origenes bigint[])
+returns void
+language plpgsql
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from admin_users a where a.user_id = auth.uid()) then
+    raise exception 'Solo el admin puede unir nombres';
+  end if;
+  perform libro_unir_contactos_interno(p_destino, p_origenes);
+end;
+$$;
+grant execute on function public.libro_unir_contactos(bigint, bigint[]) to authenticated;
+
+-- Cambia el nombre oficial (el anterior queda como variante) y lo corrige en
+-- todas las órdenes / botellas.
+create or replace function public.libro_renombrar_contacto(p_id bigint, p_nombre text)
+returns void
+language plpgsql
+set search_path = public
+as $$
+declare
+  c libro_contactos%rowtype;
+  nueva text := libro_clave(p_nombre);
+begin
+  if not exists (select 1 from admin_users a where a.user_id = auth.uid()) then
+    raise exception 'Solo el admin puede cambiar nombres';
+  end if;
+  select * into c from libro_contactos where id = p_id;
+  if btrim(coalesce(p_nombre, '')) = '' then raise exception 'Escribe un nombre'; end if;
+  if exists (select 1 from libro_contactos x where x.tipo = c.tipo and x.id <> c.id and (x.clave = nueva or nueva = any(x.alias))) then
+    raise exception 'Ya existe otro con ese nombre: únelos';
+  end if;
+  update libro_contactos
+     set nombre = btrim(p_nombre),
+         alias = coalesce((select array_agg(distinct a) from unnest(alias || array[c.clave]) a where a <> nueva), '{}')
+   where id = c.id;
+  if c.tipo = 'proveedor' then
+    update libro_ordenes set proveedor = btrim(p_nombre)
+     where libro_clave(proveedor) = c.clave or libro_clave(proveedor) = any(c.alias);
+  else
+    update libro_botellas set cliente = btrim(p_nombre)
+     where libro_clave(cliente) = c.clave or libro_clave(cliente) = any(c.alias);
+  end if;
+end;
+$$;
+grant execute on function public.libro_renombrar_contacto(bigint, text) to authenticated;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio y entrega estimada capturados en la página, reconociendo cada orden por
@@ -293,7 +454,7 @@ begin
              coalesce((b->>'en_mexico')::boolean, false) as en_mexico,
              coalesce((b->>'finalizada')::boolean, false) as finalizada,
              (n - 1)::int as posicion,
-             lower(regexp_replace(coalesce(o->>'proveedor', ''), '\s', '', 'g')) || '|' || lower(coalesce(o->>'orden', '')) || '|' || coalesce(nullif(o->>'fecha', ''), '')
+             lower(regexp_replace(libro_nombre_oficial('proveedor', o->>'proveedor'), '\s', '', 'g')) || '|' || lower(coalesce(o->>'orden', '')) || '|' || coalesce(nullif(o->>'fecha', ''), '')
                || '|' || lower(btrim(coalesce(b->>'perfume', '')))
                || '|' || row_number() over (partition by lower(btrim(coalesce(b->>'perfume', ''))) order by n) as clave
       from jsonb_array_elements(o->'botellas') with ordinality as t(b, n)
@@ -309,7 +470,61 @@ $$;
 
 grant execute on function public.libro_importar(jsonb) to authenticated;
 
+-- ============ Alta inicial de proveedores y clientes ============
+-- A partir de lo que ya hay: de cada grupo de variantes, el nombre más usado
+-- queda como oficial. (Se puede volver a correr: no duplica.)
+insert into public.libro_contactos (tipo, nombre)
+select distinct on (k) 'proveedor', nombre from (
+  select btrim(o.proveedor) as nombre, public.libro_clave(o.proveedor) as k, count(b.id) as n
+    from public.libro_ordenes o left join public.libro_botellas b on b.orden_id = o.id
+   where btrim(o.proveedor) <> '' and public.libro_clave(o.proveedor) <> ''
+   group by 1, 2
+) x order by k, n desc
+on conflict do nothing;
+
+insert into public.libro_contactos (tipo, nombre)
+select distinct on (k) 'cliente', nombre from (
+  select btrim(cliente) as nombre, public.libro_clave(cliente) as k, count(*) as n
+    from public.libro_botellas
+   where btrim(cliente) <> '' and public.libro_clave(cliente) <> ''
+   group by 1, 2
+) x order by k, n desc
+on conflict do nothing;
+
+-- Los que confirmaste que son el mismo (oficial ← variante).
+do $$
+declare
+  r record;
+  d bigint;
+  o bigint;
+begin
+  for r in select * from (values
+    ('proveedor', 'DHub95', 'dh95'),
+    ('proveedor', 'Ediscount', 'edisccount'),
+    ('proveedor', 'Xtrait', 'xtraitperfuemery'),
+    ('proveedor', 'Aura Fragrance', 'aura'),
+    ('cliente', 'Kadder', 'kaddertiktok')
+  ) v(tipo, nombre, variante) loop
+    select id into d from public.libro_contactos where tipo = r.tipo and clave = public.libro_clave(r.nombre);
+    if d is null then
+      insert into public.libro_contactos (tipo, nombre) values (r.tipo, r.nombre) returning id into d;
+    end if;
+    select id into o from public.libro_contactos where tipo = r.tipo and clave = r.variante;
+    if o is not null and o <> d then
+      perform public.libro_unir_contactos_interno(d, array[o]);
+    end if;
+    update public.libro_contactos
+       set alias = coalesce((select array_agg(distinct a) from unnest(alias || array[r.variante]) a where a <> clave), '{}')
+     where id = d;
+  end loop;
+end $$;
+
+-- Deja todo lo que ya existe con su nombre oficial.
+update public.libro_ordenes set proveedor = proveedor where btrim(proveedor) <> '';
+update public.libro_botellas set cliente = cliente where btrim(cliente) <> '';
+
 -- Verificación:
 -- select count(*) as ordenes from libro_ordenes;
 -- select count(*) as botellas from libro_botellas;
+-- select tipo, count(*) from libro_contactos group by tipo;
 -- select count(*) as vendidas_sin_fecha from libro_botellas where cliente <> '' and fecha_venta is null;  -- debe ser 0
