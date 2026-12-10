@@ -83,26 +83,14 @@ export default function AdminPanel() {
             🗓️ Tandas
           </a>
           <a
-            href="/admin/pedido-rapido"
-            className="inline-block mt-4 bg-[#A47E3B] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[#8b6d32]"
-          >
-            🧾 Pedido rápido (bazar)
-          </a>
-          <a
-            href="/admin/ventas-bazar"
-            className="inline-block mt-4 ml-3 border border-[#A47E3B] text-[#A47E3B] px-5 py-2.5 rounded-lg font-semibold hover:bg-[#faf6ef]"
-          >
-            📊 Ventas del bazar
-          </a>
-          <a
             href="/admin/ajuste-precios"
-            className="inline-block mt-4 ml-3 border border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg font-semibold hover:bg-gray-50"
+            className="inline-block mt-4 mr-3 border border-gray-300 text-gray-700 px-5 py-2.5 rounded-lg font-semibold hover:bg-gray-50"
           >
             🏷️ Ajustar precios por casa
           </a>
           <a
             href="/admin/vip"
-            className="inline-block mt-4 ml-3 border border-[#A47E3B] text-[#A47E3B] px-5 py-2.5 rounded-lg font-semibold hover:bg-[#faf6ef]"
+            className="inline-block mt-4 mr-3 border border-[#A47E3B] text-[#A47E3B] px-5 py-2.5 rounded-lg font-semibold hover:bg-[#faf6ef]"
           >
             👑 Clientes VIP
           </a>
@@ -419,8 +407,23 @@ export default function AdminPanel() {
           </div>
         </div>
 
-        {/* Modo Bazar — hasta el fondo del panel */}
+        {/* Bazar — hasta el fondo del panel (se usa poco) */}
         <div className="mt-8">
+          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-3">Bazar</h3>
+          <div className="flex flex-wrap gap-3 mb-4">
+            <a
+              href="/admin/pedido-rapido"
+              className="inline-block bg-[#A47E3B] text-white px-5 py-2.5 rounded-lg font-semibold hover:bg-[#8b6d32]"
+            >
+              🧾 Pedido rápido (bazar)
+            </a>
+            <a
+              href="/admin/ventas-bazar"
+              className="inline-block border border-[#A47E3B] text-[#A47E3B] px-5 py-2.5 rounded-lg font-semibold hover:bg-[#faf6ef]"
+            >
+              📊 Ventas del bazar
+            </a>
+          </div>
           <MinDecantControl />
         </div>
 
