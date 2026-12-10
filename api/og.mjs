@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { filaPrincipal, reemplazoPorNombre } from "../src/seo/principal.js";
+import { getOpcionesMililitros, calcularPrecioDecant } from "../src/functions/pricingDecant.js";
+import { COSTO_ENVIO_REGULAR } from "../src/functions/envioGratis.js";
 import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -288,6 +290,29 @@ export default async function handler(req, res) {
 
         // Producto + oferta (solo con precio válido, para no emitir schema vacío)
         const precioNum = Number(perfume.precio);
+        // Precio para Google: el de lo más chico que de verdad se puede comprar.
+        // Decant: el precio por ml × los ml mínimos (respeta el mínimo del admin
+        // y las promos), no el precio de 1 ml a secas. Botella: su precio.
+        let precioOferta = precioNum;
+        let nombreOferta = null;
+        if (precioNum > 0 && perfume.stock !== true) {
+          const { data: cfg } = await supabase
+            .from("config_bazar")
+            .select("min_decant_siempre")
+            .eq("id", 1)
+            .maybeSingle();
+          const opciones = getOpcionesMililitros(perfume, {
+            minSiempre: Number(cfg?.min_decant_siempre) || 0,
+            tienda: true,
+          });
+          const minMl = opciones[0]?.value;
+          if (minMl) {
+            precioOferta = Math.round(calcularPrecioDecant(perfume, minMl) * 100) / 100;
+            nombreOferta = `Decant de ${minMl} ml`;
+          }
+        } else if (precioNum > 0) {
+          nombreOferta = `Botella${perfume.mlBotella ? ` de ${perfume.mlBotella} ml` : ""}`;
+        }
         if (precioNum > 0) {
           jsonLd.unshift({
             "@context": "https://schema.org",
@@ -299,13 +324,21 @@ export default async function handler(req, res) {
             brand: { "@type": "Brand", name: perfume.casa || SITE_NAME },
             offers: {
               "@type": "Offer",
-              price: String(precioNum),
+              ...(nombreOferta ? { name: nombreOferta } : {}),
+              price: String(precioOferta),
               priceCurrency: "MXN",
               availability: disponibilidadSchema(perfume.disponible),
               itemCondition: "https://schema.org/NewCondition",
               url,
               shippingDetails: {
                 "@type": "OfferShippingDetails",
+                // Costo de envío a zona regular de DHL (el envío gratis depende
+                // del carrito, no se puede declarar por producto).
+                shippingRate: {
+                  "@type": "MonetaryAmount",
+                  value: String(COSTO_ENVIO_REGULAR),
+                  currency: "MXN",
+                },
                 shippingDestination: {
                   "@type": "DefinedRegion",
                   addressCountry: "MX",
