@@ -430,3 +430,9 @@ export async function guardarNotasContacto(id, notas) {
   const { error } = await supabase.from("libro_contactos").update({ notas }).eq("id", id);
   if (error) throw error;
 }
+
+/** Separa una variante que se unió por error: pasa a ser su propio proveedor/cliente. */
+export async function separarVariante(id, variante, nombre) {
+  const { error } = await supabase.rpc("libro_separar_variante", { p_id: id, p_variante: variante, p_nombre: nombre });
+  if (error) throw error;
+}

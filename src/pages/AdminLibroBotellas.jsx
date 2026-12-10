@@ -30,6 +30,7 @@ import {
   unirContactos,
   renombrarContacto,
   guardarNotasContacto,
+  separarVariante,
   claveNombre,
   borrarBotella,
   importarLibro,
@@ -199,7 +200,8 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
 
   // "¿Son el mismo?": uno empieza como el otro, o difieren en 1 letra.
   const sugerencias = useMemo(() => {
-    const lista = contactos.filter((c) => c.tipo === tipo && (c.clave || "").length >= 3);
+    // Diego (tú, es_propio) nunca se sugiere para unir con nadie.
+    const lista = contactos.filter((c) => c.tipo === tipo && !c.es_propio && (c.clave || "").length >= 3);
     const pares = [];
     for (let i = 0; i < lista.length; i++)
       for (let j = i + 1; j < lista.length; j++) {
@@ -328,7 +330,14 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
               className="w-full text-left px-3 sm:px-4 py-2.5 hover:bg-gray-50 flex items-start justify-between gap-3"
             >
               <span className="min-w-0">
-                <span className="block text-sm font-semibold text-gray-900">{c.nombre}</span>
+                <span className="block text-sm font-semibold text-gray-900">
+                  {c.nombre}
+                  {c.es_propio && (
+                    <span className="ml-1.5 align-middle text-[10px] font-bold uppercase bg-[#2C2C2C] text-white rounded px-1.5 py-0.5">
+                      Tú
+                    </span>
+                  )}
+                </span>
                 <span className="block text-xs text-gray-500">
                   {proveedor
                     ? `${x.ordenes || 0} órdenes · ${x.botellas || 0} botellas`
@@ -418,9 +427,35 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} />
           </Campo>
           {(contacto.alias || []).length > 0 && (
-            <p className="text-xs text-gray-600">
-              También se reconoce como: {(contacto.alias || []).join(", ")}
-            </p>
+            <div>
+              <p className="text-xs font-medium text-gray-600 mb-1">También se reconoce como</p>
+              <div className="bg-white rounded-md border border-gray-200 divide-y divide-gray-100">
+                {(contacto.alias || []).map((a) => (
+                  <div key={a} className="flex items-center gap-2 px-3 py-2 text-sm">
+                    <span className="flex-1 min-w-0 truncate text-gray-700">{a}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const n = window.prompt(`¿Con qué nombre queda "${a}" por separado?`, a);
+                        if (!n || !n.trim()) return;
+                        try {
+                          await separarVariante(contacto.id, a, n.trim());
+                          await onCambio();
+                        } catch (e) {
+                          alert(e.message || "No se pudo separar.");
+                        }
+                      }}
+                      className="px-2 py-1 rounded border border-gray-300 text-xs text-gray-700"
+                    >
+                      No es el mismo · Separar
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-500 mt-1">
+                Al separar, las botellas que ya quedaron con este nombre se corrigen al volver a importar tu Excel, o a mano.
+              </p>
+            </div>
           )}
 
           <div>

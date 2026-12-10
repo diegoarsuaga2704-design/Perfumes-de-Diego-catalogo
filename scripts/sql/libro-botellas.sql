@@ -347,6 +347,36 @@ end;
 $$;
 grant execute on function public.libro_renombrar_contacto(bigint, text) to authenticated;
 
+-- "Tú" como cliente (Diego, es_propio): nunca se sugiere unirlo con nadie.
+alter table public.libro_contactos add column if not exists es_propio boolean not null default false;
+
+-- Separar una variante que se unió por error: deja de ser este contacto y
+-- pasa a ser uno propio. (Las botellas que ya se cambiaron de nombre se
+-- corrigen al volver a importar el Excel, o a mano.)
+create or replace function public.libro_separar_variante(p_id bigint, p_variante text, p_nombre text)
+returns bigint
+language plpgsql
+set search_path = public
+as $$
+declare
+  c libro_contactos%rowtype;
+  nuevo bigint;
+begin
+  if not exists (select 1 from admin_users a where a.user_id = auth.uid()) then
+    raise exception 'Solo el admin puede separar nombres';
+  end if;
+  select * into c from libro_contactos where id = p_id;
+  update libro_contactos set alias = array_remove(alias, p_variante) where id = c.id;
+  insert into libro_contactos (tipo, nombre) values (c.tipo, btrim(p_nombre)) on conflict do nothing;
+  select id into nuevo from libro_contactos where tipo = c.tipo and clave = libro_clave(p_nombre);
+  if libro_clave(p_nombre) <> p_variante then
+    update libro_contactos set alias = array_append(array_remove(alias, p_variante), p_variante) where id = nuevo;
+  end if;
+  return nuevo;
+end;
+$$;
+grant execute on function public.libro_separar_variante(bigint, text, text) to authenticated;
+
 -- Importar desde el Excel: reemplaza todo el libro en una sola operación (si
 -- algo falla, no cambia nada). Conserva guías, paquetería, notas y tipo de
 -- cambio y entrega estimada capturados en la página, reconociendo cada orden por
@@ -516,6 +546,36 @@ begin
     update public.libro_contactos
        set alias = coalesce((select array_agg(distinct a) from unnest(alias || array[r.variante]) a where a <> clave), '{}')
      where id = d;
+  end loop;
+end $$;
+
+-- Diego (tú) es solo "Diego": si se le unieron "Diego bazar", "Diego tiktok",
+-- etc., se separan otra vez. Las botellas de esos nombres que vienen del
+-- Excel recuperan su nombre al volver a importarlo.
+update public.libro_contactos set es_propio = true where tipo = 'cliente' and clave = 'diego';
+do $$
+declare
+  d bigint;
+  v text;
+  nombres text[] := array['Diego bazar', 'Diego tiktok', 'Diego Decants', 'Diego Zetuna', 'Diego gris charnel'];
+  n text;
+begin
+  select id into d from public.libro_contactos where tipo = 'cliente' and clave = 'diego';
+  if d is null then return; end if;
+  -- Variantes con nombre conocido: vuelven a ser contactos propios.
+  foreach n in array nombres loop
+    v := public.libro_clave(n);
+    if exists (select 1 from public.libro_contactos where id = d and v = any(alias)) then
+      update public.libro_contactos set alias = array_remove(alias, v) where id = d;
+      insert into public.libro_contactos (tipo, nombre) values ('cliente', n) on conflict do nothing;
+    end if;
+  end loop;
+  -- Cualquier otra variante "diego…" que no sea Diego solo, también fuera.
+  for v in select unnest(alias) from public.libro_contactos where id = d loop
+    if v like 'diego%' and v <> 'diego' then
+      update public.libro_contactos set alias = array_remove(alias, v) where id = d;
+      insert into public.libro_contactos (tipo, nombre) values ('cliente', v) on conflict do nothing;
+    end if;
   end loop;
 end $$;
 
