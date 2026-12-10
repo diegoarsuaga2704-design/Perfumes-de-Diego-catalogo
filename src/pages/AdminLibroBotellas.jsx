@@ -1479,7 +1479,6 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
   );
   const [buscandoTC, setBuscandoTC] = useState(false);
   const [avisoTC, setAvisoTC] = useState("");
-  const [repartir, setRepartir] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [confirmarBorrar, setConfirmarBorrar] = useState(false);
   const tcPedido = useRef(false);
@@ -1528,14 +1527,6 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
       }),
     );
 
-  const aplicarRepartir = () => {
-    const total = aNumero(repartir);
-    const conPerfume = botellas.filter((b) => b.perfume.trim()).length || botellas.length;
-    if (!total || !conPerfume) return;
-    const parte = redondear2(total / conPerfume);
-    setBotellas((bs) => bs.map((b) => (b.perfume.trim() || conPerfume === bs.length ? { ...b, importacion: parte } : b)));
-    setRepartir("");
-  };
 
   const todas = (campo, valor) => setBotellas((bs) => bs.map((b) => ({ ...b, [campo]: valor })));
 
@@ -1968,24 +1959,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
               + Agregar botella
             </button>
 
-            <div className="mt-3 flex items-end gap-2">
-              <Campo etiqueta="Importación total de la orden" className="flex-1">
-                <input
-                  inputMode="decimal"
-                  value={repartir}
-                  onChange={(e) => setRepartir(e.target.value)}
-                  placeholder="Ej. 1500"
-                  className={INPUT}
-                />
-              </Campo>
-              <button
-                type="button"
-                onClick={aplicarRepartir}
-                className="px-3 py-2 rounded-md bg-gray-800 text-white text-sm whitespace-nowrap"
-              >
-                Repartir entre {botellas.filter((b) => b.perfume.trim()).length || botellas.length}
-              </button>
-            </div>
+
           </section>
 
           <Campo etiqueta="Notas">
