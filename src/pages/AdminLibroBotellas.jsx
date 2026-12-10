@@ -106,12 +106,13 @@ const porEntregar = (b) => !enStock(b) && b.en_mexico && !b.finalizada;
 
 /**
  * Botellas a mostrar de la orden según la búsqueda y el filtro.
- * "Por entregar" muestra solo esas botellas. null = todas.
+ * "Por entregar" y "En stock" muestran solo esas botellas. null = todas.
  */
 function botellasVisibles(o, busqueda, filtro) {
   let solo = botellasQueCoinciden(o, normalizarTexto(busqueda.trim()));
-  if (filtro === "por_entregar") {
-    const ids = o.botellas.filter((b) => porEntregar(b) && (!solo || solo.has(b.id))).map((b) => b.id);
+  const condicion = filtro === "por_entregar" ? porEntregar : filtro === "stock" ? enStock : null;
+  if (condicion) {
+    const ids = o.botellas.filter((b) => condicion(b) && (!solo || solo.has(b.id))).map((b) => b.id);
     solo = new Set(ids);
   }
   return solo;
@@ -635,8 +636,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
         return avisosOrden(o).some((a) => a.dias <= 7);
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
-      if (filtro === "stock") return o.botellas.some(enStock);
-      if (filtro === "por_entregar") return botellasVisibles(o, busqueda, filtro).size > 0;
+      if (filtro === "stock" || filtro === "por_entregar") return botellasVisibles(o, busqueda, filtro).size > 0;
       // Sin guía: no tiene guía escrita ni está marcada "Con guía", y no ha llegado.
       if (filtro === "sin_guia")
         return !listaGuias(o.guias).length && !o.botellas.some((b) => b.abierto) && o.botellas.some((b) => !b.en_mexico);
