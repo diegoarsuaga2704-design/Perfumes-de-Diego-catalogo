@@ -44,6 +44,7 @@ const AdminPortada = lazy(() => import("./pages/AdminPortada"));
 const AdminCotizador = lazy(() => import("./pages/AdminCotizador"));
 const AdminPedidosWeb = lazy(() => import("./pages/AdminPedidosWeb"));
 const AdminLibroBotellas = lazy(() => import("./pages/AdminLibroBotellas"));
+const AdminTandas = lazy(() => import("./pages/AdminTandas"));
 const AdminRegalosCalendario = lazy(() => import("./pages/AdminRegalosCalendario"));
 const AdminCalendarioRecomendados = lazy(() => import("./pages/AdminCalendarioRecomendados"));
 const AdminTemporada = lazy(() => import("./pages/AdminTemporada"));
@@ -124,6 +125,17 @@ const router = createBrowserRouter([
     element: (
       <ProtectedAdminRoute>
         <AdminLibroBotellas />
+      </ProtectedAdminRoute>
+    ),
+    errorElement: <RouterErrorElement />,
+  },
+
+  // Tandas (antes en la hoja "Tandas" del Excel)
+  {
+    path: "/admin/tandas",
+    element: (
+      <ProtectedAdminRoute>
+        <AdminTandas />
       </ProtectedAdminRoute>
     ),
     errorElement: <RouterErrorElement />,
