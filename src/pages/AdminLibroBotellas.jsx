@@ -621,6 +621,7 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
   const stock = enStock(b);
   // Escribir el cliente directo en la tarjeta (botón Cliente).
   const [editandoCliente, setEditandoCliente] = useState(false);
+  const [confirmarFinalizar, setConfirmarFinalizar] = useState(false);
   const [cliente, setCliente] = useState(b.cliente || "");
   const guardarCliente = () => {
     const nuevo = cliente.trim();
@@ -690,15 +691,39 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
           {!stock && b.abierto && b.en_mexico && (
             <button
               type="button"
-              onClick={() => {
-                if (confirm(`¿${b.perfume} de ${b.cliente} ya está pagada y entregada?`))
-                  onCambiarBotella(b.id, { finalizada: true });
-              }}
+              onClick={() => setConfirmarFinalizar(true)}
               className="px-2 py-1 rounded-md text-xs font-semibold border border-green-600 text-green-700 bg-white"
             >
               ✓ Finalizar
             </button>
           )}
+        </div>
+      )}
+      {confirmarFinalizar && !b.finalizada && (
+        <div className="mt-2 rounded-lg border border-green-300 bg-[#EEF6EA] px-3 py-2.5">
+          <p className="text-sm text-gray-900">
+            ¿<b>{b.cliente}</b> ya te pagó su <b>{b.perfume}</b> y ya se lo entregaste?
+          </p>
+          <p className="text-xs text-gray-600 mt-0.5">Se marca como finalizada y sale de pendientes.</p>
+          <div className="flex gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmarFinalizar(false);
+                onCambiarBotella(b.id, { finalizada: true });
+              }}
+              className="px-3 py-1.5 rounded-md bg-green-700 text-white text-sm font-semibold"
+            >
+              Sí, finalizar
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmarFinalizar(false)}
+              className="px-3 py-1.5 rounded-md border border-gray-300 bg-white text-sm text-gray-700"
+            >
+              Todavía no
+            </button>
+          </div>
         </div>
       )}
       {editandoCliente && (
