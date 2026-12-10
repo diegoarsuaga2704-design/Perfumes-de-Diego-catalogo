@@ -76,6 +76,7 @@ const FILTROS = [
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
   ["stock", "En stock"],
+  ["por_entregar", "Por entregar"],
   ["llega", "Llega esta semana"],
   ["sin_guia", "Sin guía"],
 ];
@@ -90,6 +91,22 @@ function botellasQueCoinciden(o, q) {
   if (normalizarTexto([o.proveedor, o.orden, o.guias, o.notas].join(" ")).includes(q)) return null;
   const ids = o.botellas.filter((b) => normalizarTexto(`${b.perfume} ${b.cliente}`).includes(q)).map((b) => b.id);
   return ids.length ? new Set(ids) : null;
+}
+
+/** Vendida y ya en México, pero falta entregar (no finalizada). */
+const porEntregar = (b) => !enStock(b) && b.en_mexico && !b.finalizada;
+
+/**
+ * Botellas a mostrar de la orden según la búsqueda y el filtro.
+ * "Por entregar" muestra solo esas botellas. null = todas.
+ */
+function botellasVisibles(o, busqueda, filtro) {
+  let solo = botellasQueCoinciden(o, normalizarTexto(busqueda.trim()));
+  if (filtro === "por_entregar") {
+    const ids = o.botellas.filter((b) => porEntregar(b) && (!solo || solo.has(b.id))).map((b) => b.id);
+    solo = new Set(ids);
+  }
+  return solo;
 }
 
 function textoBusqueda(o) {
@@ -221,6 +238,7 @@ export default function AdminLibroBotellas() {
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
       if (filtro === "stock") return o.botellas.some(enStock);
+      if (filtro === "por_entregar") return botellasVisibles(o, busqueda, filtro).size > 0;
       // Sin guía: no tiene guía escrita ni está marcada "Con guía", y no ha llegado.
       if (filtro === "sin_guia")
         return !listaGuias(o.guias).length && !o.botellas.some((b) => b.abierto) && o.botellas.some((b) => !b.en_mexico);
@@ -361,7 +379,7 @@ export default function AdminLibroBotellas() {
               <p className="text-xs text-gray-500 mb-2">
                 {filtradas.length} orden{filtradas.length === 1 ? "" : "es"} ·{" "}
                 {filtradas.reduce((s, o) => {
-                  const solo = botellasQueCoinciden(o, normalizarTexto(busqueda.trim()));
+                  const solo = botellasVisibles(o, busqueda, filtro);
                   return s + (solo ? solo.size : o.botellas.length);
                 }, 0)}{" "}
                 botellas
@@ -372,8 +390,8 @@ export default function AdminLibroBotellas() {
               {filtradas.slice(0, limite).map((o, i) => (
                 <OrdenCard
                   amarilla={i % 2 === 1}
-                  solo={botellasQueCoinciden(o, normalizarTexto(busqueda.trim()))}
-                  key={`${o.id}-${busqueda}`}
+                  solo={botellasVisibles(o, busqueda, filtro)}
+                  key={`${o.id}-${busqueda}-${filtro}`}
                   orden={o}
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
