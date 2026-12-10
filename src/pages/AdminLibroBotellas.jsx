@@ -641,7 +641,9 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
       if (filtro === "sin_guia")
         return !listaGuias(o.guias).length && !o.botellas.some((b) => b.abierto) && o.botellas.some((b) => !b.en_mexico);
       return true;
-    });
+    })
+      // Las "por comprar" siempre hasta arriba, para no olvidar comprarlas.
+      .sort((a, b) => Number(!!b.por_comprar) - Number(!!a.por_comprar));
   }, [libro, busqueda, filtro]);
 
   // Sugerencias para escribir rápido (proveedores, perfumes y clientes ya usados).
