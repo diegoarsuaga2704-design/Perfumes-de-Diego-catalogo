@@ -110,12 +110,13 @@ export function guiasDeBotella(orden, b) {
 
 /**
  * Aviso de llegada de un paquete: null si no tiene fecha o sus botellas ya
- * están en México / finalizadas.
+ * están en Texas, en México o finalizadas.
  * { texto, tono: "atrasado" | "hoy" | "pronto" | "normal" | "entregado", dias }
  */
 export function avisoEntrega(info, botellas = [], hoy = diaLocal()) {
   if (!info?.fecha) return null;
-  if (botellas.length && botellas.every((b) => b.en_mexico || b.finalizada)) return null;
+  // Ya llegó a Texas, a México o se entregó: el aviso de llegada ya no aplica.
+  if (botellas.length && botellas.every((b) => b.en_texas || b.en_mexico || b.finalizada)) return null;
   if (info.entregado) return { dias: 0, tono: "entregado", texto: `Entregado ${fechaCortaDia(info.fecha)}` };
   const dias = Math.round((new Date(`${info.fecha}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000);
   const fecha = fechaCortaDia(info.fecha);
