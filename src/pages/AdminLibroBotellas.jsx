@@ -83,6 +83,7 @@ const FILTROS = [
   ["por_comprar", "Por comprar"],
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
+  ["texas", "En Texas"],
   ["stock", "En stock"],
   ["por_entregar", "Por entregar"],
   ["llega", "Llega esta semana"],
@@ -101,16 +102,22 @@ function botellasQueCoinciden(o, q) {
   return ids.length ? new Set(ids) : null;
 }
 
+/** En la bodega de Laredo: ya tuvo guía, así que también queda "Con guía". */
+const cambioTexas = (b) => (b.en_texas ? { en_texas: false } : { en_texas: true, abierto: true });
+/** En Texas, todavía sin cruzar a México. */
+const enTexas = (b) => !!b.en_texas && !b.en_mexico && !b.finalizada;
+
 /** Vendida y ya en México, pero falta entregar (no finalizada). */
 const porEntregar = (b) => !enStock(b) && b.en_mexico && !b.finalizada;
 
 /**
  * Botellas a mostrar de la orden según la búsqueda y el filtro.
- * "Por entregar" y "En stock" muestran solo esas botellas. null = todas.
+ * "Por entregar", "En stock" y "En Texas" muestran solo esas botellas. null = todas.
  */
 function botellasVisibles(o, busqueda, filtro) {
   let solo = botellasQueCoinciden(o, normalizarTexto(busqueda.trim()));
-  const condicion = filtro === "por_entregar" ? porEntregar : filtro === "stock" ? enStock : null;
+  const condicion =
+    filtro === "por_entregar" ? porEntregar : filtro === "stock" ? enStock : filtro === "texas" ? enTexas : null;
   if (condicion) {
     const ids = o.botellas.filter((b) => condicion(b) && (!solo || solo.has(b.id))).map((b) => b.id);
     solo = new Set(ids);
@@ -636,7 +643,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
         return avisosOrden(o).some((a) => a.dias <= 7);
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
-      if (filtro === "stock" || filtro === "por_entregar") return botellasVisibles(o, busqueda, filtro).size > 0;
+      if (filtro === "stock" || filtro === "por_entregar" || filtro === "texas") return botellasVisibles(o, busqueda, filtro).size > 0;
       // Sin guía: no tiene guía escrita ni está marcada "Con guía", y no ha llegado.
       if (filtro === "sin_guia")
         return !listaGuias(o.guias).length && !o.botellas.some((b) => b.abierto) && o.botellas.some((b) => !b.en_mexico);
@@ -1127,6 +1134,10 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
           {!porComprar && (
             <>
               <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => onCambiarBotella(b.id, { abierto: !b.abierto })} />
+              {/* Bodega de Laredo. Ya en México deja de importar y se oculta. */}
+              {!b.en_mexico && (
+                <Interruptor activo={!!b.en_texas} etiqueta="En Texas" onClick={() => onCambiarBotella(b.id, cambioTexas(b))} />
+              )}
               <Interruptor
                 activo={b.en_mexico}
                 etiqueta="En México"
@@ -1919,6 +1930,13 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                         etiqueta="Con guía"
                         onClick={() => cambiarB(b.clave, { abierto: !b.abierto })}
                       />
+                      {!b.en_mexico && (
+                        <Interruptor
+                          activo={!!b.en_texas}
+                          etiqueta="En Texas"
+                          onClick={() => cambiarB(b.clave, cambioTexas(b))}
+                        />
+                      )}
                       <Interruptor
                         activo={b.en_mexico}
                         etiqueta="En México"
@@ -1956,7 +1974,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                 setBotellas((bs) => {
                   const ultima = bs[bs.length - 1];
                   // La nueva copia abierto / en México de la anterior (suelen ir iguales).
-                  return [...bs, { ...botellaVacia(), abierto: !!ultima?.abierto, en_mexico: !!ultima?.en_mexico }];
+                  return [...bs, { ...botellaVacia(), abierto: !!ultima?.abierto, en_texas: !!ultima?.en_texas, en_mexico: !!ultima?.en_mexico }];
                 })
               }
               className="mt-3 w-full py-2.5 rounded-lg border-2 border-dashed border-[#A47E3B] text-[#A47E3B] font-semibold text-sm"
@@ -2466,6 +2484,7 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => cambiar({ abierto: !b.abierto })} />
+              {!b.en_mexico && <Interruptor activo={!!b.en_texas} etiqueta="En Texas" onClick={() => cambiar(cambioTexas(b))} />}
               <Interruptor activo={b.en_mexico} etiqueta="En México" onClick={() => cambiar(b.en_mexico ? { en_mexico: false } : { en_mexico: true, abierto: true })} />
               {puedeFinalizar && !b.finalizada && (
                 <button

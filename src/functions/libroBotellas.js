@@ -187,8 +187,9 @@ export async function tipoCambioDelDia(fecha) {
 
 // ---------- Base de datos ----------
 
-const COLS_BOTELLA =
-  "id, orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, notas, posicion, fecha_venta, finalizada, guia, caja_id";
+// "*": así la página sigue funcionando aunque todavía no se corra el SQL de
+// una columna nueva (como en_texas).
+const COLS_BOTELLA = "*";
 
 /** Todas las órdenes con sus botellas, de la más nueva a la más vieja. */
 export async function getLibro() {
@@ -265,6 +266,8 @@ const filaBotella = (b, ordenId, posicion) => ({
   venta: limpiarNum(b.venta),
   abierto: !!b.abierto,
   en_mexico: !!b.en_mexico,
+  // En la bodega de Laredo. Solo se manda si la columna ya existe.
+  ...(b.en_texas === undefined ? {} : { en_texas: !!b.en_texas }),
   notas: String(b.notas || ""),
   posicion,
   finalizada: !!b.finalizada,
@@ -304,8 +307,8 @@ export async function guardarOrden(orden) {
   for (const [i, b] of botellas.entries()) {
     // Guía que ya no está en la orden → vuelve a "la de la orden".
     const guia = b.guia && !guias.includes(b.guia) ? null : b.guia ?? null;
-    // En México = ya tuvo guía, siempre "Con guía".
-    const abierto = b.en_mexico ? true : guia === "" ? false : guias.length ? true : !!b.abierto;
+    // En México o en Texas = ya tuvo guía, siempre "Con guía".
+    const abierto = b.en_mexico || b.en_texas ? true : guia === "" ? false : guias.length ? true : !!b.abierto;
     const fila = filaBotella({ ...b, guia, abierto }, id, i);
     const { error } = b.id
       ? await supabase.from("libro_botellas").update(fila).eq("id", b.id)
@@ -336,7 +339,7 @@ export async function guardarBotella(b, orden) {
   const { orden_id, posicion, ...fila } = filaBotella({ ...b, guia }, b.orden_id, b.posicion);
   void orden_id;
   void posicion;
-  if (fila.en_mexico) fila.abierto = true;
+  if (fila.en_mexico || fila.en_texas) fila.abierto = true;
   else if (guia === "") fila.abierto = false;
   const { data, error } = await supabase
     .from("libro_botellas")

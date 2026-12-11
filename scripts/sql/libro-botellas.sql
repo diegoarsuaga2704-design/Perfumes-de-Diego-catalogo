@@ -377,6 +377,9 @@ end;
 $$;
 grant execute on function public.libro_separar_variante(bigint, text, text) to authenticated;
 
+-- En Texas: ya está en la bodega de Laredo, falta cruzar a México.
+alter table public.libro_botellas add column if not exists en_texas boolean not null default false;
+
 -- Por comprar: anotaste el pedido de un cliente pero aún no lo compras.
 -- No cuenta en el resumen ni en compras hasta que tocas "Ya lo compré".
 alter table public.libro_ordenes add column if not exists por_comprar boolean not null default false;
@@ -437,7 +440,7 @@ begin
     select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
              || '|' || lower(btrim(b.perfume))
              || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
-           b.cliente, b.fecha_venta, b.finalizada, b.guia, b.caja_id, b.importacion
+           b.cliente, b.fecha_venta, b.finalizada, b.guia, b.caja_id, b.importacion, b.en_texas
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
 
@@ -482,7 +485,7 @@ begin
        and g.clave = lower(regexp_replace(l.proveedor, '\s', '', 'g')) || '|' || lower(l.orden) || '|' || coalesce(l.fecha::text, '');
 
     insert into libro_botellas
-      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, posicion, finalizada, guia, caja_id, fecha_venta)
+      (orden_id, perfume, cliente, costo_usd, costo_mxn, importacion, venta, abierto, en_mexico, en_texas, posicion, finalizada, guia, caja_id, fecha_venta)
     select nueva_id,
            x.perfume,
            x.cliente,
@@ -490,8 +493,9 @@ begin
            -- Si llegó en una caja de la página, su importación es la de la caja.
            case when a.caja_id is not null then a.importacion else x.importacion end,
            x.venta,
-           x.abierto or a.caja_id is not null,
+           x.abierto or a.caja_id is not null or coalesce(a.en_texas, false),
            x.en_mexico or a.caja_id is not null,
+           coalesce(a.en_texas, false), -- lo marcado en la página (el Excel no lo tiene)
            x.posicion,
            -- Finalizada si está en verde en el Excel o ya se finalizó en la página.
            x.finalizada or coalesce(a.finalizada, false),
