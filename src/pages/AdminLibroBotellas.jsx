@@ -48,6 +48,7 @@ import {
   avisosOrden,
   infoGuia,
   gruposPorGuia,
+  guiasPorRastrear,
   tieneRastreoAuto,
   actualizarRastreo,
   PAQUETERIAS,
@@ -87,6 +88,7 @@ const FILTROS = [
   ["stock", "En stock"],
   ["por_entregar", "Por entregar"],
   ["llega", "Llega esta semana"],
+  ["por_rastrear", "Por rastrear"],
   ["sin_guia", "Sin guía"],
 ];
 
@@ -643,6 +645,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
         return avisosOrden(o).some((a) => a.dias <= 7);
       }
       if (filtro === "sin_llegar") return o.botellas.some((b) => !b.en_mexico);
+      if (filtro === "por_rastrear") return guiasPorRastrear(o).length > 0;
       if (filtro === "stock" || filtro === "por_entregar" || filtro === "texas") return botellasVisibles(o, busqueda, filtro).size > 0;
       // Sin guía: no tiene guía escrita ni está marcada "Con guía", y no ha llegado.
       if (filtro === "sin_guia")
@@ -1255,9 +1258,16 @@ function OrdenCard({
   const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
   const todasFinalizadas = orden.botellas.length > 0 && orden.botellas.every((b) => b.finalizada);
+  // Para la skill "rastrear guías": qué guías de esta orden revisar y su link.
+  const porRastrear = guiasPorRastrear(orden);
+  const datosRastreo = porRastrear.length
+    ? JSON.stringify(guiasDeOrden(orden).filter((g) => porRastrear.includes(g.guia)).map((g) => ({ guia: g.guia, url: g.url })))
+    : undefined;
 
   return (
     <article
+      data-orden={`${orden.proveedor} ${orden.orden}`.trim()}
+      data-por-rastrear={datosRastreo}
       // Orden con todo pagado y entregado: toda la tarjeta en verde.
       className={`rounded-xl shadow-sm border overflow-hidden ${
         todasFinalizadas ? "bg-[#EEF6EA] border-green-300" : amarilla ? AMARILLO_ORDEN : "bg-white border-gray-200"
@@ -1726,7 +1736,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
             </Campo>
             {guiasDetectadas.length > 0 && (
               <div className="space-y-2 pt-1">
-                <p className="text-xs font-medium text-gray-600">Entrega estimada de cada guía (la que dice el rastreo)</p>
+                <p className="text-xs font-medium text-gray-600">Entrega estimada de cada guía (la que dice el rastreo; si ya se entregó, esa fecha y "Ya llegó")</p>
                 {guiasDetectadas.map(({ g, clave }) => (
                   <div key={g} className="flex items-center gap-2">
                     <span
@@ -1747,6 +1757,24 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                       }
                       className="border border-gray-300 rounded-md px-2 py-1.5 text-base sm:text-sm w-40 shrink-0"
                     />
+                    {/* El rastreo ya marca entregado: la fecha queda como la de entrega. */}
+                    <label className="flex items-center gap-1 text-xs text-gray-700 shrink-0 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        aria-label={`Ya llegó ${g}`}
+                        checked={!!orden.entregas?.[g]?.entregado}
+                        onChange={(e) =>
+                          setOrden((o) => ({
+                            ...o,
+                            entregas: {
+                              ...o.entregas,
+                              [g]: { ...(o.entregas?.[g] || {}), entregado: e.target.checked || undefined },
+                            },
+                          }))
+                        }
+                      />
+                      Ya llegó
+                    </label>
                   </div>
                 ))}
               </div>

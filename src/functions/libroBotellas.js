@@ -125,6 +125,22 @@ export function avisoEntrega(info, botellas = [], hoy = diaLocal()) {
   return { dias, tono: dias <= 7 ? "pronto" : "normal", texto: `Llega ${fecha}` };
 }
 
+/**
+ * Guías por rastrear: de órdenes ya compradas, que no se han marcado "Ya llegó"
+ * y cuyas botellas aún no están En Texas, En México ni finalizadas.
+ */
+export function guiasPorRastrear(orden) {
+  if (orden.por_comprar) return [];
+  const faltan = (b) => !b.en_texas && !b.en_mexico && !b.finalizada;
+  const out = [];
+  for (const g of gruposPorGuia(orden)) {
+    if (g.pendiente || !g.guias.length) continue;
+    if (!(g.botellas.length ? g.botellas : orden.botellas).some(faltan)) continue;
+    for (const guia of g.guias) if (!infoGuia(orden, guia).entregado) out.push(guia);
+  }
+  return out;
+}
+
 /** Avisos de todos los paquetes de la orden (para filtros). */
 export function avisosOrden(orden) {
   return gruposPorGuia(orden)
@@ -246,7 +262,7 @@ function entregasDeOrden(o) {
   const entregas = {};
   for (const g of guias) {
     const e = o.entregas?.[g];
-    if (e && (e.fecha || e.estado)) entregas[g] = e;
+    if (e && (e.fecha || e.estado || e.entregado)) entregas[g] = e;
   }
   const pendientes = Object.values(entregas).filter((e) => !e.entregado && e.fecha).map((e) => e.fecha).sort();
   const todas = Object.values(entregas).filter((e) => e.fecha).map((e) => e.fecha).sort();
