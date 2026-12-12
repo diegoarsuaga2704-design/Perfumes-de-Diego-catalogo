@@ -1,13 +1,13 @@
 // Cotizador de botellas completas: convierte tu costo en dólares a pesos y
 // calcula el precio al cliente de modo que, después de pagar IVA e ISR, te
-// quede exactamente costo + ganancia.
+// quede costo + ganancia.
 //
-// Cuentas (precio al cliente = P, ya con IVA incluido):
-//   base sin IVA      = P / (1 + IVA)
-//   IVA que pagas     = P - base
-//   ISR que pagas     = base × ISR
-//   te queda          = base - ISR = costo + ganancia
-//   => base = (costo + ganancia) / (1 - ISR)   y   P = base × (1 + IVA)
+// Esquema (precio al cliente = P, ya con IVA en factura incluido):
+//   f = IVA en factura (16%), s = IVA que pagas al SAT (RESICO 7%, normal 16%),
+//   r = ISR sobre la venta sin IVA (2.5%)
+//   precio sin IVA = P / (1 + f)
+//   te queda       = P − sin IVA × s − sin IVA × r = costo + ganancia
+//   => P = (costo + ganancia) × (1 + f) / (1 + f − s − r)
 
 /** Tipo de cambio USD → MXN actualizado (dos fuentes por si una falla). */
 export async function getTipoCambio() {
@@ -41,11 +41,13 @@ export async function getTipoCambio() {
  * @param {number} p.ganancia     ganancia que quieres, en pesos (si modo "pesos")
  * @param {number} p.gananciaPct  ganancia en % sobre el costo (si modo "porcentaje")
  * @param {"pesos"|"porcentaje"} p.modoGanancia
- * @param {number} p.iva          % de IVA (16)
- * @param {number} p.isr          % de ISR sobre la venta sin IVA
+ * @param {number} p.ivaFactura   % de IVA en la factura (16)
+ * @param {number} p.ivaSat       % de IVA que pagas al SAT sobre la venta sin IVA (RESICO 7)
+ * @param {number} p.isrVenta     % de ISR sobre la venta sin IVA (2.5)
  * @param {number} p.envio        envío en pesos (se suma aparte)
  * El precio siempre termina en $90: se sube a la centena y se le restan
  * $10 (de $3,501 a $3,600 queda en $3,590).
+ * Si 1 + f − s − r ≤ 0 no hay precio posible: precio 0 e `invalido: true`.
  */
 export function calcularCotizacion({
   costoUsd = 0,
@@ -53,8 +55,9 @@ export function calcularCotizacion({
   ganancia = 0,
   gananciaPct = 0,
   modoGanancia = "pesos",
-  iva = 16,
-  isr = 0,
+  ivaFactura = 16,
+  ivaSat = 7,
+  isrVenta = 2.5,
   envio = 0,
 }) {
   const costoMxn = (Number(costoUsd) || 0) * (Number(tipoCambio) || 0);
@@ -62,28 +65,35 @@ export function calcularCotizacion({
     modoGanancia === "porcentaje"
       ? costoMxn * ((Number(gananciaPct) || 0) / 100)
       : Number(ganancia) || 0;
-  const tIva = (Number(iva) || 0) / 100;
-  const tIsr = (Number(isr) || 0) / 100;
+  const f = (Number(ivaFactura) || 0) / 100;
+  const s = (Number(ivaSat) || 0) / 100;
+  const r = (Number(isrVenta) || 0) / 100;
+  const envioMxn = Number(envio) || 0;
 
   const neto = costoMxn + gananciaMxn;
-  const baseExacta = tIsr < 1 ? neto / (1 - tIsr) : 0;
-  const precioExacto = baseExacta * (1 + tIva);
+  const divisor = 1 + f - s - r;
+  const invalido = divisor <= 0;
+  const precioExacto = invalido ? 0 : (neto * (1 + f)) / divisor;
   const precio = precioExacto > 0 ? Math.ceil(precioExacto / 100) * 100 - 10 : 0;
 
   // Desglose con el precio ya terminado en 90 (puede sumar o restar unos
   // pesos a tu ganancia: como mucho $10 menos).
-  const base = precio / (1 + tIva);
-  const ivaMxn = precio - base;
-  const isrMxn = base * tIsr;
-  const teQueda = base - isrMxn;
+  const sinIva = precio / (1 + f);
+  const ivaFacturaMxn = precio - sinIva;
+  const ivaSatMxn = sinIva * s;
+  const isrMxn = sinIva * r;
+  const teQueda = precio - ivaSatMxn - isrMxn;
   const gananciaReal = teQueda - costoMxn;
-  const envioMxn = Number(envio) || 0;
 
   return {
+    invalido,
     costoMxn,
     gananciaMxn,
+    precioExacto,
     precio,
-    ivaMxn,
+    sinIva,
+    ivaFacturaMxn,
+    ivaSatMxn,
     isrMxn,
     teQueda,
     gananciaReal,

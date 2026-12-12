@@ -28,16 +28,31 @@ const AJUSTES_BASE = {
   modoGanancia: "pesos",
   ganancia: 800,
   gananciaPct: 20,
-  iva: 16,
-  isr: 2.5,
+  // Impuestos (RESICO 7% por defecto). Las llaves viejas "iva" e "isr" (antes
+  // se simulaba RESICO con IVA 8.92 e ISR 0) no se heredan: se descartan.
+  ivaFactura: 16,
+  ivaSat: 7,
+  isrVenta: 2.5,
 };
 const leerAjustes = () => {
   try {
-    return { ...AJUSTES_BASE, ...JSON.parse(localStorage.getItem(KEY_AJUSTES) || "{}") };
+    // eslint-disable-next-line no-unused-vars
+    const { iva, isr, ...guardados } = JSON.parse(localStorage.getItem(KEY_AJUSTES) || "{}");
+    return { ...AJUSTES_BASE, ...guardados };
   } catch {
     return AJUSTES_BASE;
   }
 };
+
+/** Preajustes de impuestos: IVA en factura / IVA al SAT / ISR. */
+const PREAJUSTES_IMPUESTOS = [
+  ["Sin impuestos", { ivaFactura: 0, ivaSat: 0, isrVenta: 0 }],
+  ["RESICO 7%", { ivaFactura: 16, ivaSat: 7, isrVenta: 2.5 }],
+  ["Normal 16%", { ivaFactura: 16, ivaSat: 16, isrVenta: 2.5 }],
+];
+
+/** "7%", "2.5%": el porcentaje como lo escribiste, para las etiquetas. */
+const pct = (v) => `${Number(v) || 0}%`;
 
 const $ = (n, dec = 0) => `$${formatPrecio(n, dec)}`;
 
@@ -140,9 +155,10 @@ export default function AdminCotizador() {
     cargarTc();
   }, []);
 
-  const cambiarAjuste = (campo, valor) => {
+  const cambiarAjuste = (campo, valor) => cambiarAjustes({ [campo]: valor });
+  const cambiarAjustes = (cambios) => {
     setAjustes((prev) => {
-      const nuevo = { ...prev, [campo]: valor };
+      const nuevo = { ...prev, ...cambios };
       try {
         localStorage.setItem(KEY_AJUSTES, JSON.stringify(nuevo));
       } catch {
@@ -157,7 +173,7 @@ export default function AdminCotizador() {
     () => calcularCotizacion({ costoUsd, tipoCambio: tc, ...ajustes, envio: 0 }),
     [costoUsd, tc, ajustes],
   );
-  const listo = Number(costoUsd) > 0 && Number(tc) > 0 && nombre.trim();
+  const listo = Number(costoUsd) > 0 && Number(tc) > 0 && nombre.trim() && !r.invalido;
 
   const mensaje = useMemo(
     () => armarMensaje(nombre, ml, r.precio, tiempo, ajustes.preguntar !== false),
@@ -277,8 +293,9 @@ export default function AdminCotizador() {
         tipo_cambio: Number(tc) || 0,
         costo_mxn: Math.round(r.costoMxn * 100) / 100,
         ganancia: Math.round(r.gananciaReal * 100) / 100,
-        iva: Number(ajustes.iva) || 0,
-        isr: Number(ajustes.isr) || 0,
+        iva: Number(ajustes.ivaFactura) || 0,
+        iva_sat: Number(ajustes.ivaSat) || 0,
+        isr: Number(ajustes.isrVenta) || 0,
         precio: r.precio,
         tiempo_entrega: tiempo || null,
       });
@@ -409,7 +426,7 @@ export default function AdminCotizador() {
                 <p className="text-xs text-gray-500 truncate">
                   ${tc || "—"} · Ganancia{" "}
                   {ajustes.modoGanancia === "porcentaje" ? `${ajustes.gananciaPct}%` : $(ajustes.ganancia)} · IVA{" "}
-                  {ajustes.iva}% · ISR {ajustes.isr}%
+                  {pct(ajustes.ivaFactura)} (SAT {pct(ajustes.ivaSat)}) · ISR {pct(ajustes.isrVenta)}
                 </p>
               </div>
               <ChevronDown size={18} className="shrink-0 text-gray-500 transition-transform group-open:rotate-180" />
@@ -486,14 +503,39 @@ export default function AdminCotizador() {
                   />
                 </Campo>
               )}
-              <div className="grid grid-cols-2 gap-3">
-                <Campo label="IVA (%)">
-                  <input className={INPUT} inputMode="decimal" value={ajustes.iva} onChange={(e) => cambiarAjuste("iva", soloNumero(e.target.value))} />
+              <div className="flex flex-wrap gap-2">
+                {PREAJUSTES_IMPUESTOS.map(([etiqueta, valores]) => {
+                  const activo = Object.entries(valores).every(([k, v]) => Number(ajustes[k]) === v);
+                  return (
+                    <button
+                      key={etiqueta}
+                      type="button"
+                      onClick={() => cambiarAjustes(valores)}
+                      className={`px-3 py-1.5 rounded-full border text-sm ${
+                        activo ? "bg-[#A47E3B] border-[#A47E3B] text-white" : "bg-white border-gray-300 text-gray-700"
+                      }`}
+                    >
+                      {etiqueta}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <Campo label="IVA en factura (%)">
+                  <input className={INPUT} inputMode="decimal" value={ajustes.ivaFactura} onChange={(e) => cambiarAjuste("ivaFactura", soloNumero(e.target.value))} />
+                </Campo>
+                <Campo label="IVA que pagas al SAT (%)">
+                  <input className={INPUT} inputMode="decimal" value={ajustes.ivaSat} onChange={(e) => cambiarAjuste("ivaSat", soloNumero(e.target.value))} />
                 </Campo>
                 <Campo label="ISR (%)" ayuda="Sobre la venta sin IVA">
-                  <input className={INPUT} inputMode="decimal" value={ajustes.isr} onChange={(e) => cambiarAjuste("isr", soloNumero(e.target.value))} />
+                  <input className={INPUT} inputMode="decimal" value={ajustes.isrVenta} onChange={(e) => cambiarAjuste("isrVenta", soloNumero(e.target.value))} />
                 </Campo>
               </div>
+              {r.invalido && (
+                <p className="text-sm text-red-600">
+                  Con esos porcentajes no hay precio posible: el IVA al SAT más el ISR no pueden ser iguales o mayores que 100% + el IVA en factura.
+                </p>
+              )}
               <p className="text-xs text-gray-500">Se guardan en este navegador.</p>
             </div>
           </details>
@@ -504,18 +546,29 @@ export default function AdminCotizador() {
           <section className={`${CARD} space-y-2`}>
             <div className="flex items-baseline justify-between">
               <h2 className="font-semibold text-gray-900">Precio al cliente</h2>
-              <span className="text-2xl font-bold text-gray-900">{$(r.precio)}</span>
+              <span className="text-2xl font-bold text-gray-900">{r.invalido ? "—" : $(r.precio)}</span>
             </div>
-            <p className="text-xs text-gray-500 text-right -mt-1">+ envío</p>
-            <details className="group">
+            {r.invalido ? (
+              <p className="text-sm text-red-600">
+                No se puede calcular el precio: revisa los porcentajes de IVA e ISR en "Tipo de cambio y ganancia".
+              </p>
+            ) : (
+              <p className="text-xs text-gray-500 text-right -mt-1">+ envío</p>
+            )}
+            <details className={`group ${r.invalido ? "hidden" : ""}`}>
               <summary className="cursor-pointer list-none text-sm text-[#A47E3B] inline-flex items-center gap-1">
                 Ver desglose <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
               </summary>
               <div className="space-y-1 mt-2">
                 <Fila t="Costo en pesos" v={$(r.costoMxn, 2)} />
                 <Fila t="Tu ganancia" v={$(r.gananciaMxn, 2)} />
-                <Fila t="IVA que se traslada" v={$(r.ivaMxn, 2)} />
-                <Fila t="ISR que se traslada" v={$(r.isrMxn, 2)} />
+                {Number(ajustes.ivaSat) > 0 && <Fila t={`IVA que pagas al SAT (${pct(ajustes.ivaSat)})`} v={$(r.ivaSatMxn, 2)} />}
+                {Number(ajustes.isrVenta) > 0 && <Fila t={`ISR (${pct(ajustes.isrVenta)})`} v={$(r.isrMxn, 2)} />}
+                {Number(ajustes.ivaFactura) > 0 && (
+                  <p className="text-xs text-gray-400">
+                    IVA en factura ({pct(ajustes.ivaFactura)}): {$(r.ivaFacturaMxn, 2)} — informativo, es lo que aparece en la factura global
+                  </p>
+                )}
                 <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-600 mt-2">
                   Después de pagar IVA e ISR te quedan {$(r.teQueda, 2)}: tu costo de{" "}
                   {$(r.costoMxn, 2)} más {$(r.gananciaReal, 2)} de ganancia
@@ -740,7 +793,7 @@ export default function AdminCotizador() {
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-gray-200 shadow-[0_-4px_16px_rgba(0,0,0,0.1)] px-3 pt-2 pb-3">
         <div className="flex items-baseline justify-between mb-2">
           <span className="text-sm text-gray-600 truncate">{nombre.trim() || "Precio al cliente"}</span>
-          <span className="text-xl font-bold text-gray-900">{$(r.precio)}</span>
+          <span className="text-xl font-bold text-gray-900">{r.invalido ? "—" : $(r.precio)}</span>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <BotonesAccion

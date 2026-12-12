@@ -15,8 +15,8 @@ export async function guardarCotizacion(cotizacion) {
   const insertar = (fila) => supabase.from("cotizaciones").insert(fila).select().single();
   let fila = { ...cotizacion };
   let { data, error } = await insertar(fila);
-  // Si aún no existe alguna columna nueva (tiempo_entrega, casa), guarda sin ella.
-  for (const col of ["tiempo_entrega", "casa", "tiempo_entrega"]) {
+  // Si aún no existe alguna columna nueva (tiempo_entrega, casa, iva_sat), guarda sin ella.
+  for (const col of ["iva_sat", "tiempo_entrega", "casa", "tiempo_entrega"]) {
     if (error && new RegExp(col).test(error.message || "")) {
       delete fila[col];
       ({ data, error } = await insertar(fila));
