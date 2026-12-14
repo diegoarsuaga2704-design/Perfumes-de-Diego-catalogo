@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Upload, X, Pencil, Trash2, ChevronRight, Check } from "lucide-react";
+import { ArrowLeft, Plus, Upload, X, Pencil, Trash2, ChevronRight, Check, Search } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
 import {
@@ -42,6 +42,9 @@ function Campo({ etiqueta, children, className = "" }) {
   );
 }
 
+/** ¿El lugar coincide con la búsqueda (nombre o perfume)? q ya normalizado. */
+const coincideLugar = (l, q) => !!q && normalizarTexto(`${l.cliente || ""} ${l.perfume || ""}`).includes(q);
+
 export default function AdminTandas() {
   const navigate = useNavigate();
   const [tandas, setTandas] = useState([]);
@@ -51,6 +54,8 @@ export default function AdminTandas() {
   const [editandoTanda, setEditandoTanda] = useState(null);
   const [importar, setImportar] = useState(false);
   const [verTerminadas, setVerTerminadas] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const q = normalizarTexto(busqueda.trim());
 
   const cargar = () =>
     getTandas()
@@ -88,6 +93,8 @@ export default function AdminTandas() {
   const conCuentas = useMemo(() => tandas.map((t) => ({ t, c: cuentasTanda(t) })), [tandas]);
   const activas = conCuentas.filter(({ c }) => !c.terminada);
   const terminadas = conCuentas.filter(({ c }) => c.terminada);
+  // Buscando: todas las tandas (también terminadas) donde salga esa persona o perfume.
+  const encontradas = q ? conCuentas.filter(({ t }) => t.lugares.some((l) => coincideLugar(l, q))) : [];
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24">
@@ -131,16 +138,37 @@ export default function AdminTandas() {
 
         {!cargando && !error && !tanda && (
           <div className="space-y-3">
-            {!tandas.length && (
+            {tandas.length > 0 && (
+              <div className="relative">
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="search"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar persona o perfume"
+                  className="w-full border border-gray-300 rounded-lg pl-10 pr-3 py-2.5 text-base bg-white focus:ring-2 focus:ring-[#A47E3B] focus:outline-none"
+                />
+              </div>
+            )}
+            {q && (
+              <p className="text-xs text-gray-500">
+                {encontradas.length ? `${encontradas.length} tanda${encontradas.length === 1 ? "" : "s"}` : "No sale en ninguna tanda."}
+              </p>
+            )}
+            {q &&
+              encontradas.map(({ t, c }, i) => (
+                <TarjetaTanda key={t.id} tanda={t} c={c} q={q} amarilla={i % 2 === 1} onAbrir={() => setAbierta(t.id)} />
+              ))}
+            {!q && !tandas.length && (
               <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
                 Aún no hay tandas. Toca <b>+</b> para crear una, o importa tu Excel con el botón{" "}
                 <Upload size={14} className="inline" /> de arriba.
               </div>
             )}
-            {activas.map(({ t, c }, i) => (
+            {!q && activas.map(({ t, c }, i) => (
               <TarjetaTanda key={t.id} tanda={t} c={c} amarilla={i % 2 === 1} onAbrir={() => setAbierta(t.id)} />
             ))}
-            {terminadas.length > 0 && (
+            {!q && terminadas.length > 0 && (
               <button
                 type="button"
                 onClick={() => setVerTerminadas((v) => !v)}
@@ -149,7 +177,7 @@ export default function AdminTandas() {
                 {verTerminadas ? "Ocultar" : "Ver"} tandas terminadas ({terminadas.length})
               </button>
             )}
-            {verTerminadas &&
+            {!q && verTerminadas &&
               terminadas.map(({ t, c }, i) => (
                 <TarjetaTanda key={t.id} tanda={t} c={c} amarilla={i % 2 === 1} onAbrir={() => setAbierta(t.id)} />
               ))}
@@ -159,6 +187,7 @@ export default function AdminTandas() {
         {!cargando && !error && tanda && (
           <DetalleTanda
             tanda={tanda}
+            q={q}
             onCambiarLugar={(lugarId, c) => cambiarLugar(tanda.id, lugarId, c)}
             onRecargar={cargar}
           />
@@ -209,7 +238,7 @@ export default function AdminTandas() {
 
 /* ------------------------------------------------------------------ */
 
-function TarjetaTanda({ tanda, c, amarilla, onAbrir }) {
+function TarjetaTanda({ tanda, c, amarilla, onAbrir, q = "" }) {
   const semanas = tanda.semanas || 10;
   const actual = semanaActual(tanda);
   const estado =
@@ -273,7 +302,26 @@ function TarjetaTanda({ tanda, c, amarilla, onAbrir }) {
           <p className="text-xs text-gray-500">{c.ocupados} lugares</p>
         </div>
       </div>
-      {personas.length > 0 && (
+      {/* Buscando: quién coincide, con su turno y perfume. */}
+      {q ? (
+        <div className="mt-2 space-y-0.5">
+          {tanda.lugares
+            .filter((l) => coincideLugar(l, q))
+            .map((l) => {
+              const atrasado = lugarOcupado(l) && cuentasLugar(tanda, l).atrasadas > 0;
+              return (
+                <p key={l.id} className="text-xs">
+                  <span className="text-gray-500">#{l.numero ?? "—"}</span>{" "}
+                  <span className={`font-semibold ${atrasado ? "text-red-600" : "text-gray-900"}`}>
+                    {String(l.cliente || "").trim() || "Lugar disponible"}
+                  </span>
+                  {l.perfume && <span className="text-gray-600"> · {l.perfume}</span>}
+                  {atrasado && <span className="text-red-600"> · atrasado</span>}
+                </p>
+              );
+            })}
+        </div>
+      ) : personas.length > 0 && (
         <p className="mt-2 text-xs text-gray-600 leading-relaxed">
           {personas.map((p, i) => (
             <span key={p.nombre}>
@@ -295,8 +343,14 @@ function TarjetaTanda({ tanda, c, amarilla, onAbrir }) {
 
 /* ------------------------------------------------------------------ */
 
-function DetalleTanda({ tanda, onCambiarLugar, onRecargar }) {
+function DetalleTanda({ tanda, q = "", onCambiarLugar, onRecargar }) {
   const [editandoLugar, setEditandoLugar] = useState(null);
+  // Abierta desde la búsqueda: baja directo a la persona.
+  useEffect(() => {
+    if (q) document.querySelector("[data-resaltado]")?.scrollIntoView({ block: "center" });
+    else window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tanda.id]);
   const semanas = tanda.semanas || 10;
   const actual = semanaActual(tanda);
   const c = cuentasTanda(tanda);
@@ -333,6 +387,7 @@ function DetalleTanda({ tanda, onCambiarLugar, onRecargar }) {
           tanda={tanda}
           lugar={l}
           amarilla={i % 2 === 1}
+          resaltar={coincideLugar(l, q)}
           onCambiar={(c) => onCambiarLugar(l.id, c)}
           onEditar={() => setEditandoLugar(l)}
         />
@@ -371,7 +426,7 @@ function DetalleTanda({ tanda, onCambiarLugar, onRecargar }) {
   );
 }
 
-function TarjetaLugar({ tanda, lugar, amarilla, onCambiar, onEditar }) {
+function TarjetaLugar({ tanda, lugar, amarilla, resaltar = false, onCambiar, onEditar }) {
   const semanas = tanda.semanas || 10;
   const pagos = pagosDe(lugar, semanas);
   const actual = semanaActual(tanda);
@@ -381,9 +436,11 @@ function TarjetaLugar({ tanda, lugar, amarilla, onCambiar, onEditar }) {
 
   return (
     <article
+      // Viene de una búsqueda: este lugar resaltado.
+      data-resaltado={resaltar || undefined}
       className={`rounded-xl border shadow-sm p-3 sm:p-4 ${
         listo ? "bg-[#EEF6EA] border-green-300" : amarilla ? AMARILLO : "bg-white border-gray-200"
-      }`}
+      } ${resaltar ? "ring-2 ring-[#A47E3B]" : ""}`}
     >
       <button type="button" onClick={onEditar} className="w-full text-left flex items-start justify-between gap-3">
         <div className="min-w-0">
