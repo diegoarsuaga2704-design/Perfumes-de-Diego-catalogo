@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { esErrorDeVersion, recargarUnaVez } from "../functions/recargaVersionNueva";
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -6,8 +7,9 @@ class ErrorBoundary extends Component {
     this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    // Archivo de una versión anterior: se recarga sola en vez de mostrar el error.
+    return { hasError: true, recargando: esErrorDeVersion(error) && recargarUnaVez() };
   }
 
   componentDidCatch(error, errorInfo) {
@@ -15,6 +17,7 @@ class ErrorBoundary extends Component {
   }
 
   render() {
+    if (this.state.recargando) return <div className="min-h-screen bg-gray-100" />;
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">

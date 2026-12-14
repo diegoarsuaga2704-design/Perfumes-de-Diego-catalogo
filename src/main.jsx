@@ -11,6 +11,10 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import { ParfumsProvider } from "./context/ParfumsContext.jsx";
 import { ToastProvider } from "./context/ToastContext.jsx";
 import ErrorBoundary from "./ui/ErrorBoundary.jsx";
+import { recargarUnaVez } from "./functions/recargaVersionNueva.js";
+
+// Se publicó una versión nueva mientras la página estaba abierta: recargar.
+window.addEventListener("vite:preloadError", () => recargarUnaVez());
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

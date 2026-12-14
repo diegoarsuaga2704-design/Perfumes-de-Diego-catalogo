@@ -1,7 +1,11 @@
 import { useRouteError } from "react-router-dom";
+import { esErrorDeVersion, recargarUnaVez } from "../functions/recargaVersionNueva";
 
 export default function RouterErrorElement() {
   const error = useRouteError();
+  // Archivo de una versión anterior (se publicó algo nuevo): recargar sola una
+  // vez en lugar de mostrar "Algo salió mal".
+  if (esErrorDeVersion(error) && recargarUnaVez()) return <div className="min-h-screen bg-gray-100" />;
   console.error("Router capturó un error:", error);
 
   return (
