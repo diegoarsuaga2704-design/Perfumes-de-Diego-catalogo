@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Upload, X, Pencil, Trash2, ChevronRight, Check } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
+import { normalizarTexto } from "../functions/normalizarTexto";
 import {
   getTandas,
   guardarTanda,
@@ -220,6 +221,18 @@ function TarjetaTanda({ tanda, c, amarilla, onAbrir }) {
           ? "Ya pasaron las 10 semanas"
           : `Semana ${actual + 1} de ${semanas} · ${diaMes(fechaSemana(tanda, actual))}`;
   const pct = c.total ? Math.round((c.pagado / c.total) * 100) : 0;
+  // Vista previa de quién está en la tanda (en rojo quien va atrasado), para
+  // encontrar a la persona sin abrir cada tanda. Si tiene varios turnos: ×2.
+  const personas = [];
+  for (const l of tanda.lugares.filter(lugarOcupado)) {
+    const nombre = String(l.cliente).trim();
+    const atrasado = cuentasLugar(tanda, l).atrasadas > 0;
+    const p = personas.find((x) => normalizarTexto(x.nombre) === normalizarTexto(nombre));
+    if (p) {
+      p.veces++;
+      p.atrasado ||= atrasado;
+    } else personas.push({ nombre, veces: 1, atrasado });
+  }
   return (
     <button
       type="button"
@@ -260,6 +273,19 @@ function TarjetaTanda({ tanda, c, amarilla, onAbrir }) {
           <p className="text-xs text-gray-500">{c.ocupados} lugares</p>
         </div>
       </div>
+      {personas.length > 0 && (
+        <p className="mt-2 text-xs text-gray-600 leading-relaxed">
+          {personas.map((p, i) => (
+            <span key={p.nombre}>
+              {i > 0 && <span className="text-gray-300"> · </span>}
+              <span className={`whitespace-nowrap ${p.atrasado ? "text-red-600 font-semibold" : ""}`}>
+                {p.nombre}
+                {p.veces > 1 && ` ×${p.veces}`}
+              </span>
+            </span>
+          ))}
+        </p>
+      )}
       <div className="mt-2 h-1.5 rounded-full bg-black/10 overflow-hidden">
         <div className="h-full bg-green-600" style={{ width: `${pct}%` }} />
       </div>
