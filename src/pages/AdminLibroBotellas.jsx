@@ -88,6 +88,7 @@ const FILTROS = [
   ["texas", "En Texas"],
   ["stock", "En stock"],
   ["por_entregar", "Por entregar"],
+  ["manana", "Llega mañana"],
   ["llega", "Llega esta semana"],
   ["por_rastrear", "Por rastrear"],
   ["sin_guia", "Sin guía"],
@@ -656,6 +657,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
       if (filtro === "por_comprar") return !!o.por_comprar;
       // Lo de abajo es de órdenes ya compradas.
       if (o.por_comprar && filtro !== "todas" && filtro !== "stock") return false;
+      if (filtro === "manana") return avisosOrden(o).some((a) => a.dias === 1 && a.tono !== "entregado");
       if (filtro === "llega") {
         return avisosOrden(o).some((a) => a.dias <= 7);
       }
