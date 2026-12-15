@@ -109,6 +109,20 @@ const cambioTexas = (b) => (b.en_texas ? { en_texas: false } : { en_texas: true,
 /** En Texas, todavía sin cruzar a México. */
 const enTexas = (b) => !!b.en_texas && !b.en_mexico && !b.finalizada;
 
+/**
+ * Botellas del mismo perfume juntas (en el orden en que aparece cada perfume
+ * por primera vez). Solo cambia cómo se ven, no el orden guardado.
+ */
+function agruparIguales(botellas) {
+  const grupos = new Map();
+  for (const b of botellas) {
+    const k = normalizarTexto(String(b.perfume || "").trim()) || `id-${b.id}`;
+    if (!grupos.has(k)) grupos.set(k, { nombre: k, botellas: [] });
+    grupos.get(k).botellas.push(b);
+  }
+  return [...grupos.values()];
+}
+
 /** Vendida y ya en México, pero falta entregar (no finalizada). */
 const porEntregar = (b) => !enStock(b) && b.en_mexico && !b.finalizada;
 
@@ -1412,7 +1426,14 @@ function OrdenCard({
               )}
             </div>
             <ul className="divide-y divide-black/10 border-t border-black/10 mt-2.5">
-              {grupo.botellas.map((b) => (
+              {agruparIguales(grupo.botellas).flatMap(({ nombre, botellas: iguales }) => [
+                // Mismo perfume varias veces: juntas, con cuántas son.
+                iguales.length > 1 && (
+                  <li key={`g-${nombre}`} className="px-3 sm:px-4 pt-2 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    {iguales[0].perfume} · {iguales.length}
+                  </li>
+                ),
+                ...iguales.map((b) => (
                 <BotellaFila
                   key={b.id}
                   b={b}
@@ -1422,7 +1443,8 @@ function OrdenCard({
                   onAbrir={() => onAbrirBotella(b.id)}
                   porComprar={!!orden.por_comprar}
                 />
-              ))}
+                )),
+              ])}
             </ul>
           </section>
         ));
