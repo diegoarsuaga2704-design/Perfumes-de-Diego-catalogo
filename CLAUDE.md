@@ -40,6 +40,7 @@ Diego, CEO. Trabajo solo. Una pregunta máxima por mensaje. Doy formato exacto: 
 - Si hay BD involucrada, incluir SELECT de verificación.
 - Verificar archivo existente ANTES de proponer cambio.
 - Antes de publicar cualquier cambio que toque encabezado, carrito, checkout, cupones o el mensaje de WhatsApp: correr `npm run probar-compra` (recorre la compra en 9 anchos de pantalla, de 360 a 1920 px). Si falla, NO publicar.
+- Si cambias src/pages/Terminos.jsx o src/pages/Privacidad.jsx: correr `npm run generar-legales` (actualiza src/seo/legales.js, el texto que ve Google) y publicar ambos.
 - Mi nombre como cliente en pedidos_botellas = es_propio=true.
 - WhatsApp: +52 221 203 4647.
 - Tono honesto, sin hipérboles ni clichés.

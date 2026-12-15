@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "probar-compra": "node scripts/probar-compra.cjs"
+    "probar-compra": "node scripts/probar-compra.cjs",
+    "generar-legales": "node scripts/generar-legales.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.1",

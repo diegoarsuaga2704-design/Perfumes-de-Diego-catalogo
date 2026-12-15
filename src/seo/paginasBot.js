@@ -16,6 +16,7 @@ import {
   inicioParrafos,
 } from "../data/inicio.js";
 import { garantias } from "../data/garantias.js";
+import { terminosHtml, privacidadHtml } from "./legales.js";
 import {
   decantsTitulo,
   decantsDescripcion,
@@ -390,15 +391,18 @@ export async function paginaBot(supabase, ruta) {
 
     case "terminos": {
       title = `Términos y condiciones — ${SITE_NAME}`;
-      description = "Términos y condiciones de compra en Perfumes de Diego.";
-      cuerpo = `<h1>Términos y condiciones</h1><p>${esc(description)}</p>`;
+      description =
+        "Términos y condiciones de uso y compra en Perfumes de Diego: proceso de pedido, precios, pagos, envíos a todo México y devoluciones.";
+      // Texto completo (con una sola línea Google la marcaba como "Soft 404").
+      cuerpo = terminosHtml;
       break;
     }
 
     case "privacidad": {
       title = `Aviso de privacidad — ${SITE_NAME}`;
-      description = "Aviso de privacidad de Perfumes de Diego.";
-      cuerpo = `<h1>Aviso de privacidad</h1><p>${esc(description)}</p>`;
+      description =
+        "Aviso de privacidad de Perfumes de Diego: qué datos personales recabamos, para qué los usamos y cómo ejercer tus derechos ARCO.";
+      cuerpo = privacidadHtml;
       break;
     }
   }
