@@ -31,30 +31,14 @@ export default function RouterErrorElement() {
         <h1 className="text-xl font-bold text-gray-900 mb-2">
           Algo salió mal
         </h1>
-        <p className="text-sm text-gray-600 mb-6">
-          Encontramos un problema inesperado. Si el error continúa, escríbeme por WhatsApp y lo resuelvo.
-        </p>
+        <p className="text-sm text-gray-600 mb-6">Encontramos un problema inesperado. Vuelve a cargar la página.</p>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button
-            onClick={() => { window.location.href = "/"; }}
-            className="bg-[#A47E3B] hover:bg-[#D4AF7A] text-white px-5 py-2.5 rounded-md font-semibold text-sm transition-colors"
-          >
-            Volver al inicio
-          </button>
-          <button
-            onClick={() => {
-              window.open(
-                "https://wa.me/5212212034647?text=Hola%20Diego%2C%20encontr%C3%A9%20un%20error%20en%20la%20p%C3%A1gina",
-                "_blank",
-                "noopener,noreferrer"
-              );
-            }}
-            className="bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 px-5 py-2.5 rounded-md font-semibold text-sm transition-colors"
-          >
-            Avisar por WhatsApp
-          </button>
-        </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="bg-[#A47E3B] hover:bg-[#D4AF7A] text-white px-5 py-2.5 rounded-md font-semibold text-sm transition-colors"
+        >
+          Volver a cargar
+        </button>
       </div>
     </div>
   );

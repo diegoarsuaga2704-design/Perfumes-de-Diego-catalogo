@@ -25,14 +25,12 @@ class ErrorBoundary extends Component {
             <h1 className="text-xl font-bold text-gray-900 mb-2">
               Algo salió mal
             </h1>
-            <p className="text-sm text-gray-600 mb-6">
-              Encontramos un problema inesperado.
-            </p>
+            <p className="text-sm text-gray-600 mb-6">Encontramos un problema inesperado. Vuelve a cargar la página.</p>
             <button
-              onClick={() => { window.location.href = "/"; }}
+              onClick={() => window.location.reload()}
               className="bg-[#A47E3B] hover:bg-[#D4AF7A] text-white px-5 py-2.5 rounded-md font-semibold text-sm"
             >
-              Volver al inicio
+              Volver a cargar
             </button>
           </div>
         </div>
