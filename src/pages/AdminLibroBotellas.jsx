@@ -14,6 +14,7 @@ import {
   Package,
   Copy,
   ChevronRight,
+  User,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -1124,10 +1125,14 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
             <span className="underline decoration-black/20 underline-offset-2">{b.perfume}</span>
             <ChevronRight size={15} className="shrink-0 text-[#A47E3B]" />
           </p>
+          {/* Cliente bien visible: es lo que más se busca con la vista. */}
           {!stock && (
-            <p className="text-xs text-gray-600">
-              {b.cliente}
-              {b.fecha_venta && <span className="text-gray-400"> · vendida {fechaCorta(b.fecha_venta)}</span>}
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+              <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#7A5A22]">
+                <User size={14} className="shrink-0" />
+                {b.cliente}
+              </span>
+              {b.fecha_venta && <span className="text-xs text-gray-400">vendida {fechaCorta(b.fecha_venta)}</span>}
             </p>
           )}
         </div>
