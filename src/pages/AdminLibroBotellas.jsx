@@ -785,14 +785,35 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
 
         {!cargando && !error && tab === "ordenes" && (
           <>
-            <div className="relative">
-              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar perfume, cliente, orden, guía…"
-                className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-gray-300 text-base sm:text-sm"
-              />
+            <div className="flex gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar perfume, cliente, orden, guía…"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-gray-300 text-base sm:text-sm"
+                />
+                {/* Borrar la búsqueda de un toque. */}
+                {busqueda && (
+                  <button
+                    type="button"
+                    onClick={() => setBusqueda("")}
+                    aria-label="Borrar búsqueda"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditando({})}
+                aria-label="Nueva orden"
+                className="shrink-0 inline-flex items-center gap-1 px-3 sm:px-4 rounded-lg bg-[#A47E3B] text-white text-sm font-semibold hover:bg-[#8b6d32]"
+              >
+                <Plus size={18} /> <span className="hidden sm:inline">Nueva orden</span>
+              </button>
             </div>
             <div className="flex gap-2 overflow-x-auto py-3 -mx-3 px-3">
               {FILTROS.map(([k, t]) => (
@@ -880,16 +901,6 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
           <ListaCajas cajas={cajas} libro={libro} onNueva={() => setEditandoCaja({})} onAbrir={setEditandoCaja} />
         )}
       </main>
-
-      {tab === "ordenes" && !error && (
-        <button
-          onClick={() => setEditando({})}
-          aria-label="Nueva orden"
-          className="fixed bottom-5 right-5 z-30 w-14 h-14 rounded-full bg-[#A47E3B] text-white shadow-lg flex items-center justify-center hover:bg-[#8b6d32]"
-        >
-          <Plus size={28} />
-        </button>
-      )}
 
       {editandoContacto && (
         <EditorContacto
