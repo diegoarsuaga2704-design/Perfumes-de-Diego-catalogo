@@ -88,7 +88,7 @@ const FILTROS = [
   ["todas", "Todas"],
   ["sin_llegar", "Sin llegar"],
   ["texas", "En Texas"],
-  ["stock", "En stock"],
+  ["stock", "Libres"],
   ["por_entregar", "Por entregar"],
   ["hoy", "Llega hoy"],
   ["manana", "Llega mañana"],
