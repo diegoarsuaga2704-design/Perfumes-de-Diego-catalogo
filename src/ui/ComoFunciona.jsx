@@ -25,10 +25,10 @@ function ComoFunciona() {
   ];
 
   return (
-    <section className="bg-white py-12 sm:py-16 px-6">
+    <section className="bg-white py-12 sm:py-16 px-6 border-t border-gray-200">
       <div className="max-w-5xl mx-auto">
         <div className="text-center mb-10">
-          <h2 className="text-[#A47E3B] text-2xl sm:text-3xl font-extrabold mb-2">
+          <h2 className="pdd-serif text-gray-900 text-3xl sm:text-4xl mb-2">
             Así funciona
           </h2>
           <p className="text-gray-600 text-sm sm:text-base">

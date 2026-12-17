@@ -58,7 +58,9 @@ function AppLayout() {
       {/* En la portada ya está la tarjeta grande del grupo. */}
       {!esCheckout && pathname !== "/" && <GrupoWhatsApp />}
       <main className="flex-1">
-        <Suspense fallback={<LoadingSpinner />}>
+        {/* Alto de pantalla mientras carga: así el pie de página no aparece
+            arriba y brinca hacia abajo. */}
+        <Suspense fallback={<div className="relative min-h-screen"><LoadingSpinner /></div>}>
           <Outlet context={{ searchResult }} />
         </Suspense>
       </main>

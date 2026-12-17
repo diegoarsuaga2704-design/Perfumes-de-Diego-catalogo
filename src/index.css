@@ -30,6 +30,11 @@ main li {
   -webkit-touch-callout: default;
   user-select: text;
 }
+/* Títulos con serifa de la página de inicio */
+.pdd-serif {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+}
 /* Quitar flechas de incremento SOLO en inputs con la clase .no-spinner */
 .no-spinner::-webkit-outer-spin-button,
 .no-spinner::-webkit-inner-spin-button {

@@ -16,6 +16,13 @@ import {
   inicioParrafos,
 } from "../data/inicio.js";
 import { garantias } from "../data/garantias.js";
+import {
+  MAX_POR_CARRIL,
+  recientesHome,
+  masVendidosHome,
+  botellasHome,
+  videosHome,
+} from "../functions/seccionesHome.js";
 import { terminosHtml, privacidadHtml } from "./legales.js";
 import {
   decantsTitulo,
@@ -128,7 +135,7 @@ export const RUTAS_BOT = [
 async function traerPerfumes(supabase) {
   const { data } = await supabase
     .from("parfums")
-    .select("id, nombre, casa, stock, concentracion, disponible, esBestSeller, tiktokLink, created_at");
+    .select("id, nombre, casa, stock, concentracion, disponible, disponible_desde, esBestSeller, tiktokLink, created_at");
   return data || [];
 }
 
@@ -160,7 +167,11 @@ export async function paginaBot(supabase, ruta) {
   switch (ruta) {
     case "inicio": {
       title = inicioTitulo;
-      const best = perfumes.filter((p) => p.esBestSeller).sort(ordenCatalogo);
+      // Mismas secciones y mismo orden que ve el cliente en la página.
+      const seccion = (titulo, lista) =>
+        lista.length
+          ? `<h2>${titulo}</h2>${listaPerfumesHtml(lista.slice(0, MAX_POR_CARRIL), perfumes)}`
+          : "";
       const casas = [...new Set(perfumes.map((p) => p.casa).filter(Boolean))].sort(
         (a, b) => a.localeCompare(b, "es"),
       );
@@ -173,7 +184,10 @@ export async function paginaBot(supabase, ruta) {
         `<h1>${esc(SITE_NAME)}</h1>` +
         inicioParrafos.map((p) => `<p>${esc(p)}</p>`).join("") +
         garantiasHtml() +
-        (best.length ? `<h2>Más vendidos</h2>${listaPerfumesHtml(best, perfumes)}` : "") +
+        seccion("Recién llegados", recientesHome(perfumes)) +
+        seccion("Más vendidos", masVendidosHome(perfumes)) +
+        seccion("Botellas completas y parciales", botellasHome(perfumes)) +
+        seccion("Reseñas en video", videosHome(perfumes)) +
         (casas.length
           ? `<h2>Casas</h2><ul>${casas
               .map((c) => `<li><a href="${esc(urlCasa(c))}">${esc(c)}</a></li>`)

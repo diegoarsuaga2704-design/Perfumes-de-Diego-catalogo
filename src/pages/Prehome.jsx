@@ -1,97 +1,110 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { TARJETAS_PORTADA, leerFotosCache, getFotosPortada } from "../functions/portada";
+import { SLIDES_PORTADA, TARJETAS_PORTADA, leerFotosCache, getFotosPortada } from "../functions/portada";
+import {
+  MAX_POR_CARRIL,
+  recientesHome,
+  masVendidosHome,
+  botellasHome,
+  videosHome,
+  casasHome,
+} from "../functions/seccionesHome";
+import { getCasasConImagen } from "../functions/getCasas";
+import { agruparFormatos } from "../functions/mismoPerfume";
+import { getTemporada, TEXTOS_TEMPORADA } from "../functions/temporada";
+import { useParfums } from "../context/ParfumsContext";
+import HeroSlider from "../ui/home/HeroSlider";
+import CollectionTiles from "../ui/home/CollectionTiles";
+import ProductRail from "../ui/home/ProductRail";
+import VideoRail from "../ui/home/VideoRail";
+import BrandRail from "../ui/home/BrandRail";
 import ComoFunciona from "../ui/ComoFunciona";
-import HomeBrand from "../ui/HomeBrand";
 import CTAWhatsApp from "../ui/CTAWhatsApp";
 import TestimoniosSeccion from "../ui/TestimoniosSeccion";
 import SEO from "../ui/SEO";
 import GrupoWhatsApp from "../ui/GrupoWhatsApp";
-import { getTemporada, TEXTOS_TEMPORADA } from "../functions/temporada";
 import DecoracionTemporada from "../ui/DecoracionTemporada";
 
-
+// Página de inicio. Las fotos se cambian en /admin/portada, los textos de la
+// portada en src/functions/portada.js y qué perfumes van en cada carril en
+// src/functions/seccionesHome.js (que también usa la versión para Google).
 function Prehome() {
   const temporada = getTemporada();
-  // Fotos de las tarjetas: las guardadas en /admin/portada o las de siempre.
-  // Mientras se consultan (primera visita) se muestra un fondo gris para no
-  // enseñar una foto y luego cambiarla.
+  const { parfums = [], loading } = useParfums() || {};
+
+  // Mientras se consultan las fotos (primera visita) se muestra un fondo liso
+  // para no enseñar una foto y luego cambiarla.
   const [fotos, setFotos] = useState(leerFotosCache);
+  const [fotosCasas, setFotosCasas] = useState({});
   useEffect(() => {
     let cancelado = false;
-    getFotosPortada().then((f) => {
-      if (!cancelado) setFotos(f);
-    });
+    getFotosPortada().then((f) => !cancelado && setFotos(f));
+    getCasasConImagen()
+      .then((c) => !cancelado && setFotosCasas(Object.fromEntries(c.map((x) => [x.nombre, x.imagen_hero]))))
+      .catch(() => {});
     return () => {
       cancelado = true;
     };
   }, []);
-  const collections = TARJETAS_PORTADA.map((t) => ({
-    ...t,
-    image: fotos ? fotos[t.clave] || t.image : null,
-  }));
+  const conFoto = (t) => ({ ...t, image: fotos ? fotos[t.clave] || t.image : null });
+
+  const slides = SLIDES_PORTADA.filter((s) => temporada || s.clave !== "slide-temporada").map((s) =>
+    conFoto(
+      s.clave === "slide-temporada"
+        ? { ...s, title: TEXTOS_TEMPORADA[temporada].titulo, texto: TEXTOS_TEMPORADA[temporada].subtitulo, etiqueta: "Temporada" }
+        : s,
+    ),
+  );
+
+  const carriles = useMemo(() => {
+    // Decant y botella del mismo perfume en una sola tarjeta.
+    const armar = (lista) => agruparFormatos(lista).slice(0, MAX_POR_CARRIL);
+    return {
+      recientes: armar(recientesHome(parfums)),
+      vendidos: armar(masVendidosHome(parfums)),
+      botellas: botellasHome(parfums).slice(0, MAX_POR_CARRIL),
+      videos: videosHome(parfums).slice(0, MAX_POR_CARRIL),
+    };
+  }, [parfums]);
+  const casas = useMemo(
+    () =>
+      casasHome(parfums)
+        .map((c) => ({ ...c, image: fotosCasas[c.nombre] }))
+        .filter((c) => c.image),
+    [parfums, fotosCasas],
+  );
 
   return (
-    <div className="bg-gray-100">
+    <div className="bg-white">
       <SEO />
-      <div
-        className={`relative text-[#A47E3B] text-center font-extrabold sm:text-3xl text-2xl px-14 subpixel-antialiased ${
-          temporada === "navidad" ? "pt-16 pb-4 sm:pt-20 sm:pb-6" : "py-4"
-        }`}
-      >
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap"
+      />
+      <div className={`relative text-center px-4 ${temporada === "navidad" ? "pt-20 pb-4 sm:pt-14" : "pt-6 pb-4"}`}>
         <DecoracionTemporada />
-        <span
-          style={
-            temporada
-              ? {
-                  textDecoration: "underline",
-                  textDecorationColor: TEXTOS_TEMPORADA[temporada].acento,
-                  textDecorationThickness: "2px",
-                  textUnderlineOffset: "8px",
-                }
-              : undefined
-          }
-        >
-          {temporada === "navidad"
-            ? "Regala perfume esta Navidad."
-            : "Compra tus perfumes favoritos."}
-        </span>
+        <h1 className="pdd-serif relative text-[#A47E3B] text-[1.65rem] sm:text-4xl leading-tight">
+          {temporada === "navidad" ? "Regala perfume esta Navidad" : "Compra tus perfumes favoritos"}
+        </h1>
       </div>
-      {temporada && (
-        <p className="text-center text-sm -mt-1 mb-3 px-6">
-          <Link
-            to="/temporada"
-            className="font-semibold hover:underline"
-            style={{ color: TEXTOS_TEMPORADA[temporada].acento }}
-          >
-            {temporada === "navidad"
-              ? "Ve los regalos de Navidad →"
-              : `${temporada === "halloween" ? "🎃" : "🌼"} Ve la colección ${TEXTOS_TEMPORADA[temporada].titulo.replace("Perfumes para ", "de ").replace("Aromas para ", "de ")} →`}
-          </Link>
-        </p>
-      )}
       <GrupoWhatsApp variant="linea" />
-      <div className="grid gap-6 md:grid-cols-3 sm:grid-cols-2 grid-cols-1 max-w-6xl mx-auto p-6">
-        {collections.map((item, index) => (
-          <HomeBrand
-            key={index}
-            image={item.image}
-            title={item.title}
-            description={item.description}
-            eager={index === 0}
-            to={item.to}
-            navidad={temporada === "navidad"}
-          />
-        ))}
-      </div>
-      <ComoFunciona />
 
+      <div className="max-w-6xl mx-auto md:px-6 md:pt-2">
+        <HeroSlider slides={slides} />
+      </div>
+      <CollectionTiles tarjetas={TARJETAS_PORTADA.map(conFoto)} />
+
+      <ProductRail titulo="Recién llegados" to="/recien-llegados" parfums={carriles.recientes} cargando={loading} />
+      <ProductRail titulo="Más vendidos" to="/best-sellers" parfums={carriles.vendidos} cargando={loading} />
+      <ProductRail titulo="Botellas" to="/botellas" parfums={carriles.botellas} cargando={loading} />
+      <VideoRail videos={carriles.videos} />
+      <BrandRail casas={casas} />
+
+      <ComoFunciona />
       <TestimoniosSeccion />
 
       <div className="bg-white py-8 px-6 text-center border-t border-gray-100">
-        <p className="text-gray-700 text-sm sm:text-base mb-2">
-          ¿Tienes dudas antes de comprar?
-        </p>
+        <p className="text-gray-700 text-sm sm:text-base mb-2">¿Tienes dudas antes de comprar?</p>
         <Link
           to="/faqs"
           className="inline-block text-[#A47E3B] font-semibold text-sm sm:text-base hover:underline"
