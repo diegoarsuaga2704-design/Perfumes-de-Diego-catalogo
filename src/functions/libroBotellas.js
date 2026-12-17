@@ -18,8 +18,30 @@ const num = (v) => {
 /** Costo total de la botella: pesos + importación (Excel: Buy Total = I + K). */
 export const costoTotal = (b) => num(b.costo_mxn) + num(b.importacion);
 
-/** Ganancia: venta − costo total. Solo si tiene costo y venta. */
+// Clientes que eres tú (contactos con es_propio). Lo que compras para ti no
+// deja ganancia: se cuenta como vendido al costo. "Diego" por defecto, hasta
+// que cargan los contactos.
+const clave = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+let propios = new Set(["diego"]);
+/** Nombres de los contactos es_propio (se llama al cargar los contactos). */
+export function setClientesPropios(nombres) {
+  const lista = (nombres || []).map(clave).filter(Boolean);
+  propios = new Set(lista.length ? lista : ["diego"]);
+}
+/** ¿Esta botella es para ti (Diego)? */
+export const esPropia = (b) => propios.has(clave(b.cliente));
+
+/** Venta que cuenta: la tuya es al costo (ganancia 0). */
+export const ventaEfectiva = (b) => (esPropia(b) ? costoTotal(b) : num(b.venta));
+
+/** Ganancia: venta − costo total. Solo si tiene costo y venta. Tuya = 0. */
 export function ganancia(b) {
+  if (esPropia(b)) return num(b.costo_mxn) ? 0 : null;
   if (!num(b.costo_mxn) || !num(b.venta)) return null;
   return num(b.venta) - costoTotal(b);
 }

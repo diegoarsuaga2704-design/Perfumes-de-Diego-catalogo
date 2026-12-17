@@ -1,4 +1,4 @@
-import { costoTotal, ganancia, enStock, fechaVentaDe } from "./libroBotellas";
+import { costoTotal, ganancia, enStock, fechaVentaDe, ventaEfectiva } from "./libroBotellas";
 
 const MESES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -32,7 +32,7 @@ export function resumenPorMes(ordenes) {
       const m = mesDe(fv);
       m.vendidas++;
       m.costo += costoTotal(b);
-      m.venta += Number(b.venta) || 0;
+      m.venta += ventaEfectiva(b); // lo tuyo cuenta al costo
       m.ganancia += g;
     }
   }
@@ -60,7 +60,7 @@ export function resumenStock(ordenes) {
         venta += Number(b.venta) || 0;
       } else if (!b.finalizada) {
         porFinalizar++;
-        ventaPorFinalizar += Number(b.venta) || 0;
+        ventaPorFinalizar += ventaEfectiva(b);
       }
     }
   return { botellas, costo, venta, sinLlegar, porFinalizar, ventaPorFinalizar };

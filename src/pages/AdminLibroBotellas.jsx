@@ -28,6 +28,8 @@ import {
   guardarCaja,
   borrarCaja,
   getContactos,
+  setClientesPropios,
+  ventaEfectiva,
   unirContactos,
   renombrarContacto,
   guardarNotasContacto,
@@ -553,7 +555,14 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
   // Proveedores y clientes con su nombre oficial.
   const [contactos, setContactos] = useState([]);
   const [editandoContacto, setEditandoContacto] = useState(null);
-  const cargarContactos = () => getContactos().then(setContactos).catch(() => setContactos([]));
+  const cargarContactos = () =>
+    getContactos()
+      .then((cs) => {
+        // Tus nombres (es_propio): esas botellas van con ganancia 0.
+        setClientesPropios(cs.filter((c) => c.tipo === "cliente" && c.es_propio).flatMap((c) => [c.nombre, ...(c.alias || [])]));
+        setContactos(cs);
+      })
+      .catch(() => setContactos([]));
   const [importar, setImportar] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
@@ -1641,9 +1650,9 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 
   const totales = botellas.reduce(
     (t, b) => {
-      const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+      const x = { cliente: b.cliente, costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
       t.costo += x.costo_mxn ? costoTotal(x) : 0;
-      t.venta += b.cliente.trim() ? x.venta || 0 : 0;
+      t.venta += b.cliente.trim() ? ventaEfectiva(x) : 0; // lo tuyo cuenta al costo
       const g = ganancia(x);
       if (g !== null && b.cliente.trim()) t.ganancia += g;
       return t;
@@ -1842,7 +1851,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 
             <div className="space-y-3">
               {botellas.map((b, i) => {
-                const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+                const x = { cliente: b.cliente, costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
                 const g = ganancia(x);
                 return (
                   <div
@@ -2413,7 +2422,7 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
         n.costo_mxn = redondear2(aNumero(n.costo_usd) * tc);
       return n;
     });
-  const x = { costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
+  const x = { cliente: b.cliente, costo_mxn: aNumero(b.costo_mxn), importacion: aNumero(b.importacion), venta: aNumero(b.venta) };
   const g = ganancia(x);
   const tieneCliente = !!String(b.cliente || "").trim();
   const puedeFinalizar = tieneCliente && b.abierto && b.en_mexico;
