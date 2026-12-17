@@ -36,9 +36,12 @@ const NO_ENVIADOS = ["en_checkout", "pide_que_le_escriba"];
 const telDe = (p) => p.telefono || p.cliente?.telefono || "";
 // Correo: el del boletín guardado con el carrito, o el de los datos de envío.
 const emailDe = (p) => p.email || p.cliente?.email || "";
+// El decant sorpresa no cuenta como producto.
+const numProductos = (p) => (p.items || []).filter((it) => it.tipoVenta !== "regalo").length;
 // Mensaje para escribirle: si no lo envió, para ayudarle a terminarlo.
 const mensajeCliente = (p) => {
   const productos = (p.items || [])
+    .filter((it) => it.tipoVenta !== "regalo")
     .map((it) =>
       it.tipoVenta === "calendario"
         ? it.nombre
@@ -56,7 +59,9 @@ const mensajeCliente = (p) => {
     : `Hola${nombre}, soy Diego de Perfumes de Diego. Te escribo por tu pedido #${p.numero}.`;
 };
 const lineaTexto = (it) =>
-  it.tipoVenta === "calendario"
+  it.tipoVenta === "regalo"
+    ? `🎁 ${it.nombre}`
+    : it.tipoVenta === "calendario"
     ? it.nombre
     : it.tipoVenta === "botella"
     ? `${it.nombre}${it.mlBotella ? ` ${it.mlBotella} ml` : ""} × ${it.cantidad}`
@@ -192,8 +197,9 @@ export default function AdminPedidosWeb() {
                       </span>
                     </p>
                     <p className="text-xs text-gray-500 truncate">
-                      {fechaHora(p.created_at)} · {(p.items || []).length} producto
-                      {(p.items || []).length === 1 ? "" : "s"}
+                      {fechaHora(p.created_at)} · {numProductos(p)} producto
+                      {numProductos(p) === 1 ? "" : "s"}
+                      {(p.items || []).some((it) => it.tipoVenta === "regalo") ? " · 🎁 decant sorpresa" : ""}
                       {p.codigo_postal ? ` · CP ${p.codigo_postal}` : ""}
                       {telDe(p) ? ` · WhatsApp ${telDe(p)}` : ""}
                       {emailDe(p) ? ` · ${emailDe(p)}` : ""}

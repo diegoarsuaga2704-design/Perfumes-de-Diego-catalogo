@@ -1,5 +1,6 @@
 const MENSAJES = [
   "Envío GRATIS en decants desde $1,950",
+  "Decant sorpresa de regalo desde $2,850 en decants",
   "Toda la perfumería nicho que buscas",
   "Prueba desde 1 ml antes de tu botella completa",
   "La mejor tienda para comprar tus perfumes y decants nicho",
@@ -13,7 +14,7 @@ function TopBanner() {
   // fondo negro, texto dorado y mensajes de temporada intercalados.
   const temporada = getTemporada();
   const t = temporada ? TEXTOS_TEMPORADA[temporada] : null;
-  const mensajes = t ? [t.banner[0], ...MENSAJES.slice(0, 2), t.banner[1], ...MENSAJES.slice(2)] : MENSAJES;
+  const mensajes = t ? [t.banner[0], ...MENSAJES.slice(0, 3), t.banner[1], ...MENSAJES.slice(3)] : MENSAJES;
   // Repetimos los mensajes en DOS mitades idénticas: la animación recorre -50%
   // (una mitad), así el loop es continuo y sin saltos. 6 pasadas llenan
   // pantallas anchas para que nunca quede hueco.

@@ -9,6 +9,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { calcularCobro } from "../src/functions/cobro.js";
+import { lineaRegalo } from "../src/functions/envioGratis.js";
 
 const SITE_URL = "https://perfumesdediego.com";
 const NUMERO_VALIDO = /^([0-9]{1,9}|PD-[A-Z0-9]{6,10})$/;
@@ -114,7 +115,7 @@ export default async function handler(req, res) {
       numero,
       estado: "pago_pendiente",
       metodo: "mercadopago",
-      items: cobro.lineas,
+      items: cobro.regalo ? [...cobro.lineas, lineaRegalo()] : cobro.lineas,
       subtotal: cobro.subtotal,
       descuento: cobro.descuento,
       codigo_descuento: cupon ? codigo : null,

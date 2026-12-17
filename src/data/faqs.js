@@ -39,6 +39,11 @@ export const faqs = [
       "Depende de tu código postal y del peso del paquete; te lo cotizo por WhatsApp antes de confirmar tu pedido. Es gratis en pedidos de decants desde $1,950 MXN enviados a zonas regulares de DHL (no aplica en botellas ni en zonas extendidas).",
   },
   {
+    pregunta: "¿Cómo funciona el decant sorpresa de regalo?",
+    respuesta:
+      "Si tu pedido llega a $2,850 MXN en decants, ya con descuento aplicado, agrego un decant sorpresa que yo elijo. Las botellas no suman para llegar al monto. Es uno por pedido y no aplica en el calendario de adviento.",
+  },
+  {
     pregunta: "¿Puedo pedir una muestra antes de comprar un frasco completo?",
     respuesta:
       "Sí, para eso existen los decants. Prueba desde 1 ml el perfume que te interese antes de invertir en una botella completa.",

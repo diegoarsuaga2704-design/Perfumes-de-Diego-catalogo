@@ -11,9 +11,9 @@ import { slugify } from "../functions/slugify";
 
 const MAX_SUGERENCIAS = 4;
 
-// Dentro del carrito: si a los decants les falta para el envío gratis,
-// sugiere decants de los más vendidos para agregar con un toque.
-// Primero los que con una sola cantidad mínima ya alcanzan el envío gratis.
+// Dentro del carrito: si a los decants les falta para la siguiente meta (envío
+// gratis o decant sorpresa), sugiere decants de los más vendidos para agregar
+// con un toque. Primero los que con su cantidad mínima ya alcanzan la meta.
 export default function SugerenciasEnvioGratis() {
   const {
     cartItems,
@@ -26,13 +26,15 @@ export default function SugerenciasEnvioGratis() {
   } = useCart();
   const { parfums = [], minDecantSiempre = 0 } = useParfums() || {};
 
-  const { califica, falta, hayElegibles } = getEstadoEnvioGratis({
+  const { califica, falta: faltaEnvio, ganaRegalo, faltaRegalo, hayElegibles } = getEstadoEnvioGratis({
     cartItems,
     isDiscountApplied,
     discountType,
     discountValue,
     discountTarget,
   });
+
+  const falta = califica ? faltaRegalo : faltaEnvio;
 
   const sugerencias = useMemo(() => {
     const enCarrito = new Set(cartItems.map((i) => i.id));
@@ -58,7 +60,7 @@ export default function SugerenciasEnvioGratis() {
       .slice(0, MAX_SUGERENCIAS);
   }, [parfums, cartItems, minDecantSiempre, falta]);
 
-  if (!hayElegibles || califica || sugerencias.length === 0) return null;
+  if (!hayElegibles || ganaRegalo || sugerencias.length === 0) return null;
 
   const agregar = ({ p, ml }) => {
     track("sugerencia_envio_gratis", { producto: p.nombre });
@@ -111,7 +113,7 @@ export default function SugerenciasEnvioGratis() {
               <p className="text-xs text-gray-500 truncate">{s.p.casa}</p>
               {s.alcanza && (
                 <p className="text-xs font-semibold text-green-700">
-                  Con este llegas al envío gratis
+                  {califica ? "Con este ganas tu decant sorpresa" : "Con este llegas al envío gratis"}
                 </p>
               )}
             </div>

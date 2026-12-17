@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { calcularPrecioDecantCarrito } from "../functions/pricingDecant";
 import { detectInAppBrowser } from "../functions/detectInAppBrowser";
 import { formatPrecio } from "../functions/formatPrecio";
+import { getEstadoEnvioGratis, lineaRegalo, NOMBRE_REGALO } from "../functions/envioGratis";
 import { track } from "@vercel/analytics";
 import { CheckCircle } from "lucide-react";
 import supabase from "../services/supabase";
@@ -33,6 +34,9 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
     subtotal = 0,
     totalWithDiscount = 0,
     discountCode = "",
+    discountType = null,
+    discountValue = 0,
+    discountTarget = "ALL",
     vaciarCarrito = () => {},
     closeCart = () => {},
   } = useCart() || {};
@@ -64,6 +68,15 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
   useEffect(() => {
     setInAppInfo(detectInAppBrowser());
   }, []);
+
+  // ¿Ya ganó el decant sorpresa? Va en el mensaje y en el pedido guardado.
+  const { ganaRegalo } = getEstadoEnvioGratis({
+    cartItems,
+    isDiscountApplied,
+    discountType,
+    discountValue,
+    discountTarget,
+  });
 
   const safeSubtotal = Number(subtotal) || 0;
   const safeTotalWithDiscount = Number(totalWithDiscount) || 0;
@@ -126,7 +139,7 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
           item.tipoVenta === "botella"
             ? Number(item.precioUnitario) * Number(item.cantidad)
             : calcularPrecioDecantCarrito(item),
-      })),
+      })).concat(ganaRegalo ? [lineaRegalo()] : []),
       subtotal: isDiscountApplied ? safeSubtotal : safeTotalCartPrice,
       descuento: isDiscountApplied ? safeSubtotal - safeTotalWithDiscount : 0,
       codigo_descuento: isDiscountApplied ? discountCode : null,
@@ -143,6 +156,7 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
     discountCode,
     postalCode,
     costoEnvio,
+    ganaRegalo,
   ]);
 
   // Se guarda (y actualiza) mientras el cliente está en el checkout, así ya
@@ -199,7 +213,7 @@ Total a pagar: $${formatPrecio(totalProductos + envio)}`;
 
     return `Hola Diego, me gustaría realizar mi pedido${numeroPedido ? ` #${numeroPedido}` : ""}:
 
-${productos}
+${productos}${ganaRegalo ? `\n${NOMBRE_REGALO}: gratis` : ""}
 
 ${resumenPrecio}
 
@@ -215,6 +229,7 @@ Gracias!`;
     postalCode,
     costoEnvio,
     numeroPedido,
+    ganaRegalo,
   ]);
 
   const enlaceWhatsApp = `https://wa.me/5212212034647?text=${encodeURIComponent(

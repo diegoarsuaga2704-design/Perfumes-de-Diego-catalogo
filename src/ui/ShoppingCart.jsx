@@ -4,6 +4,7 @@ import { X, ShoppingBag } from "lucide-react";
 import ShoppingCartProduct from "./ShoppingCartProduct";
 import EnvioGratisProgress from "./EnvioGratisProgress";
 import SugerenciasEnvioGratis from "./SugerenciasEnvioGratis";
+import LineaRegalo from "./LineaRegalo";
 import CodigoDescuento from "./CodigoDescuento";
 import { formatPrecio } from "../functions/formatPrecio";
 import { getEstadoEnvioGratis, COSTO_ENVIO_REGULAR } from "../functions/envioGratis";
@@ -108,6 +109,7 @@ export default function ShoppingCart() {
           <div className="flex-1 min-h-0 overflow-y-auto">
             {cartItems.length > 0 && <EnvioGratisProgress />}
             <ShoppingCartProduct />
+            <LineaRegalo />
             {cartItems.length > 0 && <SugerenciasEnvioGratis />}
             {cartItems.length === 0 && (
               <div className="flex flex-1 flex-col items-center justify-center text-center px-6 py-16 text-gray-500">

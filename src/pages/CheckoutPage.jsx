@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import ShoppingCartProduct from "../ui/ShoppingCartProduct";
 import EnvioGratisProgress from "../ui/EnvioGratisProgress";
+import LineaRegalo from "../ui/LineaRegalo";
 import Checkout from "../ui/Checkout";
 import CodigoDescuento from "../ui/CodigoDescuento";
 import PagoEnLinea from "../ui/PagoEnLinea";
@@ -158,6 +159,7 @@ export default function CheckoutPage() {
             } md:block border border-gray-200 rounded-xl overflow-hidden`}
           >
             <ShoppingCartProduct soloLectura />
+            <LineaRegalo />
           </div>
         </div>
 

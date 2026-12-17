@@ -11,6 +11,8 @@
  *   3. Aplicar un cupón desde el carrito.
  *   4. Ir al checkout (Finalizar pedido).
  *   5. Tocar "Siguiente" y revisar el mensaje de WhatsApp.
+ * Después revisa las recompensas (envío gratis y decant sorpresa) con varios
+ * carritos, en celular y computadora.
  * En cada paso revisa que los botones estén visibles y dentro de la pantalla,
  * que nada se salga a los lados y que no haya errores de JavaScript.
  * Funciona en Windows, Mac y Linux. Usa el Chromium de Playwright si está
@@ -85,6 +87,16 @@ const PARFUMS = [
     estado_botella: "Sellado",
     mlBotella: 50,
     image: "https://img.test/haihui.png",
+    created_at: "2026-11-01T00:00:00Z",
+  },
+  {
+    id: 3,
+    nombre: "Oud de Prueba",
+    casa: "Ensar Oud",
+    precio: 500,
+    stock: false,
+    disponible: "Disponible",
+    image: "https://img.test/oud.png",
     created_at: "2026-11-01T00:00:00Z",
   },
 ];
@@ -270,6 +282,120 @@ async function recorrido(browser, [tipo, w, h]) {
   }
 }
 
+// ---- Recompensas: envío gratis ($1,950) y decant sorpresa ($2,850) ----
+const decant = (id, mililitros) => {
+  const p = PARFUMS.find((x) => x.id === id);
+  return { id, nombre: p.nombre, casa: p.casa, image: p.image, tipoVenta: "decant", precioUnitario: p.precio, mililitros, cantidad: null, mlBotella: null, estado_botella: null };
+};
+const botella = (id) => {
+  const p = PARFUMS.find((x) => x.id === id);
+  return { id, nombre: p.nombre, casa: p.casa, image: p.image, tipoVenta: "botella", precioUnitario: p.precio, mililitros: null, cantidad: 1, mlBotella: p.mlBotella, estado_botella: p.estado_botella };
+};
+const REGALO = "Decant sorpresa de regalo";
+// barra: texto que debe decir (null = no hay barra).
+const CASOS = [
+  { nombre: "2 ml ($580)", items: [decant(1, 2)], barra: "Te faltan $1,370 en decants para envío gratis", envio: false, regalo: false },
+  { nombre: "7 ml ($2,030)", items: [decant(1, 7)], barra: "Te faltan $820 en decants para tu decant sorpresa", envio: true, regalo: false },
+  { nombre: "10 ml ($2,900)", items: [decant(1, 10)], barra: "Ya tienes envío gratis y un decant sorpresa", envio: true, regalo: true },
+  { nombre: "10 ml con cupón ($2,610)", items: [decant(1, 10)], cupon: "PRUEBA10", barra: "Te faltan $240 en decants para tu decant sorpresa", envio: true, regalo: false },
+  { nombre: "solo botella", items: [botella(2)], barra: null, envio: false, regalo: false },
+  { nombre: "7 ml + botella", items: [decant(1, 7), botella(2)], barra: "Te faltan $820", envio: true, regalo: false },
+  { nombre: "10 ml + botella", items: [decant(1, 10), botella(2)], barra: "Ya tienes envío gratis y un decant sorpresa", envio: true, regalo: true },
+  { nombre: "Ensar Oud + decant ($3,080)", items: [decant(3, 5), decant(1, 2)], barra: "Ya tienes envío gratis y un decant sorpresa", envio: true, regalo: true },
+];
+
+async function probarRecompensa(browser, caso, [w, h]) {
+  const etiqueta = `recompensas ${w}px: ${caso.nombre}`;
+  const registro = { pedidos: [] };
+  const errores = [];
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 1024 });
+  await ctx.addInitScript(
+    ([items, cupon]) => {
+      window.__whatsapp = [];
+      window.open = (u) => {
+        window.__whatsapp.push(String(u));
+        return null;
+      };
+      localStorage.setItem("newsletter_popup_visto", "1");
+      if (!sessionStorage.getItem("carrito_listo")) {
+        sessionStorage.setItem("carrito_listo", "1");
+        localStorage.setItem("perfumes-diego-cart", JSON.stringify({ items, savedAt: Date.now() }));
+        if (cupon) localStorage.setItem("perfumes-diego-cupon", cupon);
+      }
+    },
+    [caso.items, caso.cupon || null],
+  );
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => errores.push(e.message));
+  await simularSupabase(page, registro);
+
+  let paso = "carrito";
+  const exigir = (ok, msg) => {
+    if (!ok) throw new Error(msg);
+  };
+  const revisarBarra = async () => {
+    const barra = page.locator('[role="progressbar"]:visible');
+    if (!caso.barra) return exigir((await barra.count()) === 0, "La barra no debería mostrarse");
+    await barra.first().waitFor({ timeout: 5000 });
+    await page.getByText(caso.barra.split("$")[0].trim()).first().waitFor({ timeout: 5000 });
+    const texto = (await page.locator('[role="status"]:visible').allInnerTexts()).join(" ").replace(/\s+/g, " ");
+    exigir(texto.includes(caso.barra), `La barra dice "${texto}" y debía decir "${caso.barra}"`);
+  };
+  try {
+    await page.goto(`${BASE}/faqs`);
+    await page.waitForLoadState("networkidle");
+    await visible(page, 'button[aria-label="Abrir carrito"]').click();
+    await page.locator("button:visible", { hasText: "Finalizar pedido" }).first().waitFor({ timeout: 5000 });
+    if (caso.cupon) await page.getByText(/Descuento aplicado/).first().waitFor({ timeout: 5000 });
+    await revisarBarra();
+    exigir((await page.getByText("Yo lo elijo por ti").count()) === (caso.regalo ? 1 : 0), "El renglón del regalo no corresponde");
+    await sinDesborde(page, "Carrito");
+    if (process.env.CAPTURAS) await page.screenshot({ path: path.join(process.env.CAPTURAS, `carrito-${w}-${CASOS.indexOf(caso)}.png`) });
+
+    // Al bajar de la meta, el regalo se quita de inmediato.
+    if (caso.nombre.startsWith("10 ml (")) {
+      paso = "bajar de la meta";
+      await visible(page, 'button[aria-label="Disminuir"]').click();
+      await page.getByText(/Te faltan/).first().waitFor({ timeout: 5000 });
+      exigir((await page.getByText("Yo lo elijo por ti").count()) === 0, "El regalo debía quitarse al bajar de $2,850");
+      await visible(page, 'button[aria-label="Aumentar"]').click();
+      await page.getByText("Yo lo elijo por ti").first().waitFor({ timeout: 5000 });
+    }
+
+    paso = "checkout";
+    await page.locator("button:visible", { hasText: "Finalizar pedido" }).first().click();
+    await page.waitForURL(/\/checkout/, { timeout: 5000 });
+    if (caso.cupon) await page.getByText(/Descuento aplicado/).first().waitFor({ timeout: 5000 });
+    await revisarBarra();
+    await sinDesborde(page, "Checkout");
+    if (process.env.CAPTURAS) await page.screenshot({ path: path.join(process.env.CAPTURAS, `checkout-${w}-${CASOS.indexOf(caso)}.png`) });
+
+    paso = "mensaje de WhatsApp";
+    await page.locator("button:visible", { hasText: /^Siguiente$/ }).first().click();
+    await page.waitForFunction(() => window.__whatsapp.length > 0, null, { timeout: 5000 });
+    const msg = decodeURIComponent((await page.evaluate(() => window.__whatsapp))[0].split("text=")[1]);
+    exigir(msg.includes(`${REGALO}: gratis`) === caso.regalo, `Regalo mal en el mensaje:\n${msg}`);
+    exigir(msg.includes("Envío (DHL zona regular): gratis") === caso.envio, `Envío mal en el mensaje:\n${msg}`);
+
+    paso = "registro del pedido";
+    await page.waitForTimeout(1000);
+    const datos = registro.pedidos.at(-1)?.p_datos;
+    exigir(datos, "El pedido no se guardó");
+    exigir(datos.items.filter((i) => i.tipoVenta === "regalo").length === (caso.regalo ? 1 : 0), "El regalo no quedó bien en el pedido guardado");
+    const suma = datos.items.reduce((s, i) => s + Number(i.subtotal), 0);
+    exigir(suma === Number(datos.subtotal), `El subtotal guardado (${datos.subtotal}) no cuadra con los productos (${suma})`);
+    if (errores.length) throw new Error(`Errores de JavaScript: ${errores.join(" | ")}`);
+    return { etiqueta, ok: true };
+  } catch (e) {
+    fs.mkdirSync(SALIDA, { recursive: true });
+    const archivo = path.join(SALIDA, `falla-recompensas-${w}-${CASOS.indexOf(caso)}.png`);
+    await page.screenshot({ path: archivo }).catch(() => {});
+    return { etiqueta, ok: false, paso, error: e.message.split("\n").slice(0, 20).join("\n"), archivo };
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function esperarServidor() {
   for (let i = 0; i < 60; i++) {
     try {
@@ -301,8 +427,12 @@ async function esperarServidor() {
     await p.goto(`${BASE}/home`).catch(() => {});
     await p.close();
 
-    for (const pantalla of PANTALLAS) {
-      const r = await recorrido(browser, pantalla);
+    const pruebas = [
+      ...PANTALLAS.map((pantalla) => () => recorrido(browser, pantalla)),
+      ...[[360, 740], [1280, 800]].flatMap((tam) => CASOS.map((caso) => () => probarRecompensa(browser, caso, tam))),
+    ];
+    for (const prueba of pruebas) {
+      const r = await prueba();
       if (r.ok) console.log(`✓ ${r.etiqueta}`);
       else {
         fallas++;
@@ -316,6 +446,6 @@ async function esperarServidor() {
   } finally {
     cerrar();
   }
-  console.log(fallas ? `\n${fallas} pantalla(s) con fallas. NO publicar.` : "\nProceso de compra OK en todas las pantallas.");
+  console.log(fallas ? `\n${fallas} prueba(s) con fallas. NO publicar.` : "\nProceso de compra y recompensas OK.");
   process.exit(fallas ? 1 : 0);
 })();

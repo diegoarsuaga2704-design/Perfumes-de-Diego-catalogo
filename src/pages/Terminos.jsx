@@ -19,7 +19,7 @@ export default function Terminos() {
           Términos y condiciones
         </h1>
         <p className="text-sm text-gray-500 mb-10">
-          Última actualización: octubre de 2026
+          Última actualización: diciembre de 2026
         </p>
 
         <section className="space-y-4 text-[15px] leading-relaxed">
@@ -152,6 +152,14 @@ export default function Terminos() {
             decants iguales o mayores a $1,950 MXN, enviados a zonas regulares
             de DHL; no aplica en botellas completas o parciales ni en zonas
             extendidas.
+          </p>
+          <p>
+            Los pedidos de decants iguales o mayores a $2,850 MXN, ya con
+            descuentos aplicados, incluyen de regalo un decant sorpresa; el perfume
+            y el tamaño los elegimos nosotros. Las botellas completas o parciales no suman
+            para alcanzar este monto. Es un regalo por pedido, no se puede
+            elegir, cambiar ni canjear por dinero o descuento, y no aplica en el
+            calendario de adviento.
           </p>
           <p>
             El descuento de 10% de bienvenida está topado a $500, es de uso único por correo electrónico y por número de celular.

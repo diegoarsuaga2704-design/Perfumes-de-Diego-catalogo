@@ -27,7 +27,7 @@ export const decantsPreguntas = [
   {
     pregunta: "¿Cómo llega?",
     respuesta:
-      "Por DHL a todo México. El envío es gratis en pedidos de decants desde $1,950 a zona regular.",
+      "Por DHL a todo México. El envío es gratis en pedidos de decants desde $1,950 a zona regular. Desde $2,850 en decants también te regalo un decant sorpresa.",
   },
 ];
 

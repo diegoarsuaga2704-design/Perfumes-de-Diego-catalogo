@@ -23,7 +23,7 @@ export const COMISION_PAGO_LINEA = 0;
  * @param {Array} p.items    lo que manda el navegador: { id, tipoVenta, mililitros, cantidad }
  * @param {Array} p.parfums  filas de la tabla parfums con esos ids
  * @param {object|null} p.cupon  resultado de validar_cupon ({ valido, tipo, valor, aplica_a }) o null
- * @returns {{ ok: boolean, error?: string, lineas, subtotal, descuento, envio, comision, total }}
+ * @returns {{ ok: boolean, error?: string, lineas, subtotal, descuento, envio, comision, total, regalo }}
  */
 export function calcularCobro({ items = [], parfums = [], cupon = null }) {
   if (!Array.isArray(items) || items.length === 0) {
@@ -94,7 +94,7 @@ export function calcularCobro({ items = [], parfums = [], cupon = null }) {
     descuento = Math.min(Math.max(0, descuento), subtotal);
   }
 
-  const { califica } = getEstadoEnvioGratis({
+  const { califica, ganaRegalo } = getEstadoEnvioGratis({
     cartItems: lineas,
     isDiscountApplied: !!cuponOk,
     discountType: cuponOk ? cupon.tipo : null,
@@ -107,5 +107,5 @@ export function calcularCobro({ items = [], parfums = [], cupon = null }) {
   const comision = Math.round((antesComision * COMISION_PAGO_LINEA) / 100);
   const total = Math.round((antesComision + comision) * 100) / 100;
 
-  return { ok: true, lineas, subtotal, descuento, envio, comision, total };
+  return { ok: true, lineas, subtotal, descuento, envio, comision, total, regalo: ganaRegalo };
 }
