@@ -36,6 +36,12 @@ export function setClientesPropios(nombres) {
 /** ¿Esta botella es para ti (Diego)? */
 export const esPropia = (b) => propios.has(clave(b.cliente));
 
+/** Venta de una botella tuya: costo en pesos + importación (texto para el campo). */
+export const ventaPropia = (b) => {
+  const v = Math.round(costoTotal(b) * 100) / 100;
+  return v ? String(v) : "";
+};
+
 /** Venta que cuenta: la tuya es al costo (ganancia 0). */
 export const ventaEfectiva = (b) => (esPropia(b) ? costoTotal(b) : num(b.venta));
 
@@ -302,7 +308,8 @@ const filaBotella = (b, ordenId, posicion) => ({
   costo_usd: limpiarNum(b.costo_usd),
   costo_mxn: limpiarNum(b.costo_mxn),
   importacion: limpiarNum(b.importacion),
-  venta: limpiarNum(b.venta),
+  // Tuya (Diego): la venta es exactamente lo que costó con importación.
+  venta: esPropia(b) ? Math.round(costoTotal(b) * 100) / 100 || null : limpiarNum(b.venta),
   abierto: !!b.abierto,
   en_mexico: !!b.en_mexico,
   // En la bodega de Laredo. Solo se manda si la columna ya existe.

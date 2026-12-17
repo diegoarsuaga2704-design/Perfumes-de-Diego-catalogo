@@ -626,8 +626,38 @@ update public.libro_ordenes o
 update public.libro_ordenes set proveedor = proveedor where btrim(proveedor) <> '';
 update public.libro_botellas set cliente = cliente where btrim(cliente) <> '';
 
+-- ============ Botellas para ti (Diego) ============
+-- Si el cliente eres tú (contacto es_propio), la venta es exactamente lo que
+-- costó con importación: ganancia 0. Se recalcula sola al cambiar el costo,
+-- la importación (también al registrar una caja) o el cliente.
+-- (Corre después de libro_botellas_cliente_oficial: el nombre ya es el oficial.)
+create or replace function public.libro_botellas_venta_propia()
+returns trigger language plpgsql as $$
+begin
+  if btrim(coalesce(new.cliente, '')) <> '' and exists (
+    select 1 from public.libro_contactos c
+     where c.tipo = 'cliente' and c.es_propio and c.nombre = new.cliente
+  ) then
+    new.venta := nullif(round(coalesce(new.costo_mxn, 0) + coalesce(new.importacion, 0), 2), 0);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists libro_botellas_venta_propia on public.libro_botellas;
+create trigger libro_botellas_venta_propia
+  before insert or update on public.libro_botellas
+  for each row execute function public.libro_botellas_venta_propia();
+
+-- Las tuyas que ya existen: venta = costo + importación.
+update public.libro_botellas b
+   set venta = b.venta
+ where exists (select 1 from public.libro_contactos c
+                where c.tipo = 'cliente' and c.es_propio and c.nombre = b.cliente);
+
 -- Verificación:
 -- select count(*) as ordenes from libro_ordenes;
 -- select count(*) as botellas from libro_botellas;
 -- select tipo, count(*) from libro_contactos group by tipo;
 -- select count(*) as vendidas_sin_fecha from libro_botellas where cliente <> '' and fecha_venta is null;  -- debe ser 0
+-- select count(*) as tuyas_con_ganancia from libro_botellas b join libro_contactos c on c.tipo = 'cliente' and c.es_propio and c.nombre = b.cliente
+--  where coalesce(b.venta, 0) <> round(coalesce(b.costo_mxn, 0) + coalesce(b.importacion, 0), 2) and b.costo_mxn is not null;  -- debe ser 0

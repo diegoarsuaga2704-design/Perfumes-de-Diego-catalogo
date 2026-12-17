@@ -30,6 +30,8 @@ import {
   getContactos,
   setClientesPropios,
   ventaEfectiva,
+  esPropia,
+  ventaPropia,
   unirContactos,
   renombrarContacto,
   guardarNotasContacto,
@@ -2003,13 +2005,17 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                           className={INPUT}
                         />
                       </Campo>
-                      <Campo etiqueta="Venta">
-                        <input
-                          inputMode="decimal"
-                          value={b.venta}
-                          onChange={(e) => cambiarB(b.clave, { venta: e.target.value })}
-                          className={INPUT}
-                        />
+                      <Campo etiqueta={esPropia(b) ? "Venta (tuya = costo)" : "Venta"}>
+                        {esPropia(b) ? (
+                          <input readOnly value={ventaPropia(b)} className={`${INPUT} bg-gray-100 text-gray-600`} />
+                        ) : (
+                          <input
+                            inputMode="decimal"
+                            value={b.venta}
+                            onChange={(e) => cambiarB(b.clave, { venta: e.target.value })}
+                            className={INPUT}
+                          />
+                        )}
                       </Campo>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-2.5">
@@ -2539,8 +2545,13 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
               <Campo etiqueta="Importación">
                 <input inputMode="decimal" value={b.importacion} onChange={(e) => cambiar({ importacion: e.target.value })} className={INPUT} />
               </Campo>
-              <Campo etiqueta="Venta">
-                <input inputMode="decimal" value={b.venta} onChange={(e) => cambiar({ venta: e.target.value })} className={INPUT} />
+              <Campo etiqueta={esPropia(b) ? "Venta (tuya = costo)" : "Venta"}>
+                {/* Tuya (Diego): la venta es lo que costó con importación, no se escribe. */}
+                {esPropia(b) ? (
+                  <input readOnly value={ventaPropia(b)} className={`${INPUT} bg-gray-100 text-gray-600`} />
+                ) : (
+                  <input inputMode="decimal" value={b.venta} onChange={(e) => cambiar({ venta: e.target.value })} className={INPUT} />
+                )}
               </Campo>
               {guias.length > 0 && (
                 <Campo etiqueta="Va en la guía" className="col-span-2">
@@ -2622,7 +2633,7 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
         <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
           <div className="flex justify-between text-xs text-gray-600 mb-2">
             <span>Costo {x.costo_mxn ? $(costoTotal(x)) : "—"}</span>
-            <span>Venta {x.venta ? $(x.venta) : "—"}</span>
+            <span>Venta {ventaEfectiva(x) ? $(ventaEfectiva(x)) : "—"}</span>
             <span className={g === null ? "" : g >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>
               Ganancia {g === null ? "—" : `${$(g)} (${Math.round((g / x.costo_mxn) * 100)}%)`}
             </span>
