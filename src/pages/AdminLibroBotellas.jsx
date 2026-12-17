@@ -114,9 +114,17 @@ const cambioTexas = (b) => (b.en_texas ? { en_texas: false } : { en_texas: true,
 /** En Texas, todavía sin cruzar a México. */
 const enTexas = (b) => !!b.en_texas && !b.en_mexico && !b.finalizada;
 
+/** Orden alfabético de perfumes (sin importar mayúsculas ni acentos; vacíos al final). */
+const compararPerfume = (a, b) => {
+  const x = String(a.perfume || "").trim();
+  const y = String(b.perfume || "").trim();
+  if (!x || !y) return Number(!x) - Number(!y);
+  return x.localeCompare(y, "es", { sensitivity: "base", numeric: true });
+};
+
 /**
- * Botellas del mismo perfume juntas (en el orden en que aparece cada perfume
- * por primera vez). Solo cambia cómo se ven, no el orden guardado.
+ * Botellas del mismo perfume juntas, en orden alfabético (A-Z).
+ * Solo cambia cómo se ven, no el orden guardado.
  */
 function agruparIguales(botellas) {
   const grupos = new Map();
@@ -125,7 +133,7 @@ function agruparIguales(botellas) {
     if (!grupos.has(k)) grupos.set(k, { nombre: k, botellas: [] });
     grupos.get(k).botellas.push(b);
   }
-  return [...grupos.values()];
+  return [...grupos.values()].sort((a, b) => compararPerfume(a.botellas[0], b.botellas[0]));
 }
 
 /** Vendida y ya en México, pero falta entregar (no finalizada). */
@@ -1540,7 +1548,8 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
   }));
   const [botellas, setBotellas] = useState(() =>
     inicial.botellas?.length
-      ? inicial.botellas.map((b) => ({
+      ? // En orden A-Z por perfume (al guardar, la orden queda así).
+        [...inicial.botellas].sort(compararPerfume).map((b) => ({
           ...b,
           clave: String(b.id),
           costo_usd: b.costo_usd ?? "",
