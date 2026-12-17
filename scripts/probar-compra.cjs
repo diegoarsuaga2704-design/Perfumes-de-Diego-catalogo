@@ -13,6 +13,8 @@
  *   5. Tocar "Siguiente" y revisar el mensaje de WhatsApp.
  * En cada paso revisa que los botones estén visibles y dentro de la pantalla,
  * que nada se salga a los lados y que no haya errores de JavaScript.
+ * Funciona en Windows, Mac y Linux. Usa el Chromium de Playwright si está
+ * instalado; si no, el Edge o el Chrome de la computadora (perfil vacío).
  * Si algo falla, termina con error y guarda una captura en
  * scripts/.probar-compra/ (no se sube al repo).
  */
@@ -29,6 +31,19 @@ function cargarPlaywright() {
   }
 }
 const { chromium } = cargarPlaywright();
+
+// Chromium de Playwright o, si no está descargado, Edge o Chrome instalados.
+async function abrirNavegador() {
+  let primerError;
+  for (const opciones of [{}, { channel: "msedge" }, { channel: "chrome" }]) {
+    try {
+      return await chromium.launch(opciones);
+    } catch (e) {
+      primerError ??= e;
+    }
+  }
+  throw primerError;
+}
 
 const RAIZ = path.join(__dirname, "..");
 const SALIDA = path.join(__dirname, ".probar-compra");
@@ -269,23 +284,18 @@ async function esperarServidor() {
 }
 
 (async () => {
-  const vite = spawn("npx", ["vite", "--port", String(PUERTO), "--strictPort"], {
+  // Se corre Vite directo con Node (sin npx) para que funcione en Windows.
+  const viteBin = path.join(RAIZ, "node_modules", "vite", "bin", "vite.js");
+  const vite = spawn(process.execPath, [viteBin, "--port", String(PUERTO), "--strictPort"], {
     cwd: RAIZ,
     env: { ...process.env, VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: "prueba" },
     stdio: "ignore",
-    detached: true,
   });
-  const cerrar = () => {
-    try {
-      process.kill(-vite.pid);
-    } catch {
-      // ya cerrado
-    }
-  };
+  const cerrar = () => vite.kill();
   let fallas = 0;
   try {
     await esperarServidor();
-    const browser = await chromium.launch();
+    const browser = await abrirNavegador();
     // Calienta el servidor (la primera carga compila todo).
     const p = await browser.newPage();
     await p.goto(`${BASE}/home`).catch(() => {});
