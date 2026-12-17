@@ -4,8 +4,8 @@ import { imagenThumb } from "../../functions/imagenThumb";
 
 const PAUSA_MS = 6000;
 
-// Portada deslizable. Se mueve con el dedo, con los puntos o sola; en cuanto
-// el cliente la toca, deja de moverse sola.
+// Portada deslizable. Se mueve con el dedo, arrastrando con el mouse, con los
+// puntos o sola; en cuanto el cliente la toca, deja de moverse sola.
 export default function HeroSlider({ slides = [] }) {
   const ref = useRef(null);
   const [actual, setActual] = useState(0);
@@ -14,6 +14,9 @@ export default function HeroSlider({ slides = [] }) {
   // Las demás fotos se bajan en cuanto termina la primera, para que ya estén
   // listas al deslizar.
   const [primeraLista, setPrimeraLista] = useState(false);
+  // Arrastre con el mouse (en celular ya se desliza con el dedo).
+  const arrastre = useRef(null);
+  const recienArrastrado = useRef(false);
 
   const ir = (i, suave = true) => {
     const el = ref.current;
@@ -38,6 +41,42 @@ export default function HeroSlider({ slides = [] }) {
 
   if (!slides.length) return null;
 
+  const empezarArrastre = (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0 || slides.length < 2) return;
+    e.preventDefault(); // sin seleccionar texto ni arrastrar la imagen
+    arrastre.current = { x: e.clientX, left: ref.current.scrollLeft, movio: false, id: e.pointerId };
+  };
+  const moverArrastre = (e) => {
+    const a = arrastre.current;
+    const el = ref.current;
+    if (!a || !el) return;
+    const dx = e.clientX - a.x;
+    if (!a.movio && Math.abs(dx) < 6) return; // un clic normal abre la colección
+    if (!a.movio) {
+      a.movio = true;
+      setDetenido(true);
+      el.style.scrollSnapType = "none";
+      el.setPointerCapture?.(a.id);
+    }
+    el.scrollLeft = a.left - dx;
+  };
+  const soltarArrastre = (e) => {
+    const a = arrastre.current;
+    const el = ref.current;
+    arrastre.current = null;
+    if (!a?.movio || !el) return;
+    recienArrastrado.current = true;
+    el.releasePointerCapture?.(a.id);
+    // Basta con arrastrar un poco (60 px) para pasar a la siguiente o anterior.
+    const dx = e.clientX - a.x;
+    const desde = Math.round(a.left / el.clientWidth);
+    const destino = Math.max(0, Math.min(slides.length - 1, desde + (dx < -60 ? 1 : dx > 60 ? -1 : 0)));
+    ir(destino);
+    setTimeout(() => {
+      if (ref.current) ref.current.style.scrollSnapType = "";
+    }, 450);
+  };
+
   return (
     <section
       aria-roledescription="carrusel"
@@ -55,14 +94,27 @@ export default function HeroSlider({ slides = [] }) {
           if (el.clientWidth) setActual(Math.round(el.scrollLeft / el.clientWidth));
         }}
         onTouchStart={() => setDetenido(true)}
+        onPointerDown={empezarArrastre}
+        onPointerMove={moverArrastre}
+        onPointerUp={soltarArrastre}
+        onPointerCancel={soltarArrastre}
+        // Después de arrastrar, soltar no abre la colección.
+        onClickCapture={(e) => {
+          if (recienArrastrado.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            recienArrastrado.current = false;
+          }
+        }}
         onWheel={(e) => Math.abs(e.deltaX) > Math.abs(e.deltaY) && setDetenido(true)}
-        className="flex overflow-x-auto snap-x snap-mandatory shadow-sm md:rounded-lg bg-[#141014]"
+        className="flex overflow-x-auto snap-x snap-mandatory shadow-sm md:rounded-lg bg-[#141014] md:cursor-grab md:active:cursor-grabbing select-none"
         style={{ scrollbarWidth: "none" }}
       >
         {slides.map((s, i) => (
           <Link
             key={s.clave}
             to={s.to}
+            draggable={false}
             tabIndex={i === actual ? 0 : -1}
             className="group relative shrink-0 w-full snap-center overflow-hidden aspect-[4/5] sm:aspect-[16/10] md:aspect-[16/7] bg-[#141014] text-white md:flex"
           >

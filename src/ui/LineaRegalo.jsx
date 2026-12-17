@@ -22,7 +22,6 @@ export default function LineaRegalo() {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-gray-900">{NOMBRE_REGALO}</p>
-        <p className="text-xs text-gray-600">Yo lo elijo por ti</p>
       </div>
       <span className="text-sm font-semibold text-green-700">Gratis</span>
     </div>

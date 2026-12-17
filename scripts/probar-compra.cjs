@@ -348,7 +348,7 @@ async function probarRecompensa(browser, caso, [w, h]) {
     await page.locator("button:visible", { hasText: "Finalizar pedido" }).first().waitFor({ timeout: 5000 });
     if (caso.cupon) await page.getByText(/Descuento aplicado/).first().waitFor({ timeout: 5000 });
     await revisarBarra();
-    exigir((await page.getByText("Yo lo elijo por ti").count()) === (caso.regalo ? 1 : 0), "El renglón del regalo no corresponde");
+    exigir((await page.getByText(REGALO, { exact: true }).count()) === (caso.regalo ? 1 : 0), "El renglón del regalo no corresponde");
     await sinDesborde(page, "Carrito");
     if (process.env.CAPTURAS) await page.screenshot({ path: path.join(process.env.CAPTURAS, `carrito-${w}-${CASOS.indexOf(caso)}.png`) });
 
@@ -357,9 +357,9 @@ async function probarRecompensa(browser, caso, [w, h]) {
       paso = "bajar de la meta";
       await visible(page, 'button[aria-label="Disminuir"]').click();
       await page.getByText(/Te faltan/).first().waitFor({ timeout: 5000 });
-      exigir((await page.getByText("Yo lo elijo por ti").count()) === 0, "El regalo debía quitarse al bajar de $2,850");
+      exigir((await page.getByText(REGALO, { exact: true }).count()) === 0, "El regalo debía quitarse al bajar de $2,850");
       await visible(page, 'button[aria-label="Aumentar"]').click();
-      await page.getByText("Yo lo elijo por ti").first().waitFor({ timeout: 5000 });
+      await page.getByText(REGALO, { exact: true }).first().waitFor({ timeout: 5000 });
     }
 
     paso = "checkout";
