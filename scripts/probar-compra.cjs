@@ -374,7 +374,8 @@ async function probarRecompensa(browser, caso, [w, h]) {
     await page.locator("button:visible", { hasText: /^Siguiente$/ }).first().click();
     await page.waitForFunction(() => window.__whatsapp.length > 0, null, { timeout: 5000 });
     const msg = decodeURIComponent((await page.evaluate(() => window.__whatsapp))[0].split("text=")[1]);
-    exigir(msg.includes(`${REGALO}: gratis`) === caso.regalo, `Regalo mal en el mensaje:\n${msg}`);
+    exigir(msg.includes(`🎁 ${REGALO}`) === caso.regalo, `Regalo mal en el mensaje:\n${msg}`);
+    exigir(!msg.includes(`${REGALO}: gratis`), `El regalo ya no lleva ": gratis":\n${msg}`);
     exigir(msg.includes("Envío (DHL zona regular): gratis") === caso.envio, `Envío mal en el mensaje:\n${msg}`);
 
     paso = "registro del pedido";

@@ -213,7 +213,7 @@ Total a pagar: $${formatPrecio(totalProductos + envio)}`;
 
     return `Hola Diego, me gustaría realizar mi pedido${numeroPedido ? ` #${numeroPedido}` : ""}:
 
-${productos}${ganaRegalo ? `\n${NOMBRE_REGALO}: gratis` : ""}
+${productos}${ganaRegalo ? `\n🎁 ${NOMBRE_REGALO}` : ""}
 
 ${resumenPrecio}
 
