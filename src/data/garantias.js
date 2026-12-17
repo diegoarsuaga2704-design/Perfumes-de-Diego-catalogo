@@ -8,7 +8,7 @@ export const garantias = [
   {
     titulo: "Perfumes 100% originales",
     texto:
-      "Compro a distribuidores autorizados y, en casas como Adi Ale Van, Ensar Oud y Benneviento Reverie, directo a la marca.",
+      "Compro a distribuidores autorizados y, en casas como Adi Ale Van, Ensar Oud y Benneviento, directo a la marca.",
   },
   {
     titulo: "Decants desde 1 ml",

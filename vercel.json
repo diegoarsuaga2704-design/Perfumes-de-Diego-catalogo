@@ -35,6 +35,11 @@
       ],
       "destination": "https://perfumesdediego.com/:path*",
       "permanent": true
+    },
+    {
+      "source": "/casa/benneviento-reverie",
+      "destination": "/casa/benneviento",
+      "permanent": true
     }
   ],
   "rewrites": [
