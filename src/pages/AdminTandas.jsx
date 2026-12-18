@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Upload, X, Pencil, Trash2, ChevronRight, Check, Search } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
+import { getContactos } from "../functions/libroBotellas";
 import {
   getTandas,
   guardarTanda,
@@ -641,8 +642,27 @@ function EditorTanda({ inicial, siguiente, onCerrar, onGuardada, onBorrada }) {
   );
 }
 
+// Clientes y perfumes ya conocidos (los de Pedidos de botellas), para
+// sugerirlos al escribir. Se piden una sola vez.
+let nombresCache = null;
+function useNombresConocidos() {
+  const [nombres, setNombres] = useState(nombresCache || { clientes: [], perfumes: [] });
+  useEffect(() => {
+    if (nombresCache) return;
+    getContactos()
+      .then((cs) => {
+        const de = (tipo) => cs.filter((c) => c.tipo === tipo).map((c) => c.nombre).sort((a, b) => a.localeCompare(b, "es"));
+        nombresCache = { clientes: de("cliente"), perfumes: de("perfume") };
+        setNombres(nombresCache);
+      })
+      .catch(() => {});
+  }, []);
+  return nombres;
+}
+
 function EditorLugar({ tanda, inicial, onCerrar, onGuardado }) {
   const semanas = tanda.semanas || 10;
+  const { clientes, perfumes } = useNombresConocidos();
   const [l, setL] = useState({
     ...inicial,
     numero: inicial.numero ?? "",
@@ -681,10 +701,30 @@ function EditorLugar({ tanda, inicial, onCerrar, onGuardado }) {
             <input inputMode="decimal" value={l.pago} onChange={(e) => setL({ ...l, pago: e.target.value })} className={INPUT} />
           </Campo>
           <Campo etiqueta="Cliente (vacío = lugar disponible)" className="col-span-2">
-            <input value={l.cliente || ""} onChange={(e) => setL({ ...l, cliente: e.target.value })} className={INPUT} />
+            <input
+              value={l.cliente || ""}
+              list="tanda-clientes"
+              onChange={(e) => setL({ ...l, cliente: e.target.value })}
+              className={INPUT}
+            />
+            <datalist id="tanda-clientes">
+              {clientes.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
           </Campo>
           <Campo etiqueta="Perfume" className="col-span-2">
-            <input value={l.perfume || ""} onChange={(e) => setL({ ...l, perfume: e.target.value })} className={INPUT} />
+            <input
+              value={l.perfume || ""}
+              list="tanda-perfumes"
+              onChange={(e) => setL({ ...l, perfume: e.target.value })}
+              className={INPUT}
+            />
+            <datalist id="tanda-perfumes">
+              {perfumes.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
           </Campo>
           <Campo etiqueta="Notas" className="col-span-2">
             <input value={l.notas || ""} onChange={(e) => setL({ ...l, notas: e.target.value })} className={INPUT} />
