@@ -1,4 +1,4 @@
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import AppLayout from "./ui/AppLayout";
 import ProtectedAdminRoute from "./ui/ProtectedAdminRoute";
@@ -44,7 +44,6 @@ const AdminPortada = lazy(() => import("./pages/AdminPortada"));
 const AdminCotizador = lazy(() => import("./pages/AdminCotizador"));
 const AdminPedidosWeb = lazy(() => import("./pages/AdminPedidosWeb"));
 const AdminLibroBotellas = lazy(() => import("./pages/AdminLibroBotellas"));
-const AdminTandas = lazy(() => import("./pages/AdminTandas"));
 const AdminRegalosCalendario = lazy(() => import("./pages/AdminRegalosCalendario"));
 const AdminCalendarioRecomendados = lazy(() => import("./pages/AdminCalendarioRecomendados"));
 const AdminTemporada = lazy(() => import("./pages/AdminTemporada"));
@@ -130,14 +129,10 @@ const router = createBrowserRouter([
     errorElement: <RouterErrorElement />,
   },
 
-  // Tandas (antes en la hoja "Tandas" del Excel)
+  // Tandas: ahora es una pestaña de Pedidos de botellas.
   {
     path: "/admin/tandas",
-    element: (
-      <ProtectedAdminRoute>
-        <AdminTandas />
-      </ProtectedAdminRoute>
-    ),
+    element: <Navigate to="/admin/pedidos-botellas?tab=tandas" replace />,
     errorElement: <RouterErrorElement />,
   },
 

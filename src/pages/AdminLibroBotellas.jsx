@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import AdminTandas from "./AdminTandas";
 import {
   ArrowLeft,
   Plus,
@@ -167,7 +168,13 @@ export default function AdminLibroBotellas() {
   const [libro, setLibro] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("ordenes");
+  // ?tab=tandas abre directo esa pestaña (a donde lleva /admin/tandas).
+  const [params, setParams] = useSearchParams();
+  const [tab, setTabEstado] = useState(() => params.get("tab") || "ordenes");
+  const setTab = (k) => {
+    setTabEstado(k);
+    setParams(k === "ordenes" ? {} : { tab: k }, { replace: true });
+  };
   const [busqueda, setBusqueda] = useState("");
   // Por defecto solo lo que falta: las finalizadas (pagadas y entregadas) ya no
   // necesitan nada.
@@ -756,6 +763,9 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             <ArrowLeft size={20} />
           </button>
           <h1 className="text-lg sm:text-xl font-bold flex-1 truncate">Pedidos de botellas</h1>
+          {/* Importar/descargar son del libro de órdenes; las tandas tienen su propio botón. */}
+          {tab !== "tandas" && (
+          <>
           <button
             onClick={() => setImportar(true)}
             className="p-2 rounded-md hover:bg-white/10"
@@ -773,11 +783,14 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
           >
             <Download size={20} />
           </button>
+          </>
+          )}
         </div>
         <div className="max-w-5xl mx-auto px-3 sm:px-6 flex gap-1 overflow-x-auto">
           {[
             ["ordenes", "Órdenes"],
             ["cajas", "Cajas"],
+            ["tandas", "Tandas"],
             ["proveedores", "Proveedores"],
             ["clientes", "Clientes"],
             ["resumen", "Resumen"],
@@ -899,6 +912,11 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
         )}
 
         {!cargando && !error && tab === "resumen" && <Resumen libro={libro} />}
+        {tab === "tandas" && (
+          <div className="-mx-3 sm:-mx-6 -mt-4">
+            <AdminTandas incrustado />
+          </div>
+        )}
         {!cargando && !error && (tab === "proveedores" || tab === "clientes") && (
           <ListaContactos
             key={tab}

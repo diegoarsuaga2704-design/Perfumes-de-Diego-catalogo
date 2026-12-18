@@ -45,7 +45,10 @@ function Campo({ etiqueta, children, className = "" }) {
 /** ¿El lugar coincide con la búsqueda (nombre o perfume)? q ya normalizado. */
 const coincideLugar = (l, q) => !!q && normalizarTexto(`${l.cliente || ""} ${l.perfume || ""}`).includes(q);
 
-export default function AdminTandas() {
+// Se usa como pestaña "Tandas" dentro de Pedidos de botellas (incrustado);
+// /admin/tandas lleva a esa pestaña.
+export default function AdminTandas({ incrustado = false }) {
+  const Contenedor = incrustado ? "div" : "main";
   const navigate = useNavigate();
   const [tandas, setTandas] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -97,7 +100,39 @@ export default function AdminTandas() {
   const encontradas = q ? conCuentas.filter(({ t }) => t.lugares.some((l) => coincideLugar(l, q))) : [];
 
   return (
-    <div className="min-h-screen bg-gray-100 pb-24">
+    <div className={incrustado ? "pb-24" : "min-h-screen bg-gray-100 pb-24"}>
+      {incrustado && (
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 flex items-center gap-2">
+          {tanda ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setAbierta(null)}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#A47E3B]"
+              >
+                <ArrowLeft size={16} /> Todas las tandas
+              </button>
+              <h2 className="flex-1 text-center font-bold text-gray-900">Tanda {tanda.numero ?? ""}</h2>
+              <button
+                type="button"
+                onClick={() => setEditandoTanda(tanda)}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-gray-700 border border-gray-300 rounded-md px-2.5 py-1.5 bg-white"
+              >
+                <Pencil size={14} /> Editar tanda
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setImportar(true)}
+              className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-gray-700 border border-gray-300 rounded-md px-2.5 py-1.5 bg-white"
+            >
+              <Upload size={14} /> Importar desde Excel
+            </button>
+          )}
+        </div>
+      )}
+      {!incrustado && (
       <header className="bg-[#2C2C2C] text-white sticky top-0 z-30">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 py-3 flex items-center gap-2">
           <button
@@ -131,8 +166,10 @@ export default function AdminTandas() {
           )}
         </div>
       </header>
+      )}
 
-      <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4">
+      {/* Incrustada ya está dentro del <main> de Pedidos de botellas. */}
+      <Contenedor className="max-w-5xl mx-auto px-3 sm:px-6 pt-4">
         {cargando && <p className="text-center text-gray-500 py-10">Cargando…</p>}
         {error && <p className="bg-red-50 text-red-700 rounded-md p-3 text-sm">{error}</p>}
 
@@ -192,7 +229,7 @@ export default function AdminTandas() {
             onRecargar={cargar}
           />
         )}
-      </main>
+      </Contenedor>
 
       {!tanda && !error && (
         <button
