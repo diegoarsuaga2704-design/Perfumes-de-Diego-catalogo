@@ -191,7 +191,7 @@ function estadisticasContactos(tipo, contactos, libro) {
     porClave.set(c.clave || claveNombre(c.nombre), c.id);
     for (const a of c.alias || []) porClave.set(a, c.id);
   }
-  const st = new Map(deTipo.map((c) => [c.id, { ordenes: 0, botellas: 0, comprado: 0, vendido: 0, ganancia: 0, porEntregar: 0, ultima: null }]));
+  const st = new Map(deTipo.map((c) => [c.id, { ordenes: 0, botellas: 0, vendidas: 0, comprado: 0, vendido: 0, ganancia: 0, porEntregar: 0, ultima: null }]));
   const max = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
   for (const o of libro) {
     if (tipo === "proveedor") {
@@ -202,6 +202,20 @@ function estadisticasContactos(tipo, contactos, libro) {
       x.botellas += o.botellas.length;
       x.comprado += o.botellas.reduce((t, b) => t + (Number(b.costo_mxn) ? costoTotal(b) : 0), 0);
       x.ultima = max(x.ultima, o.fecha);
+    } else if (tipo === "perfume") {
+      if (o.por_comprar) continue;
+      for (const b of o.botellas) {
+        const x = st.get(porClave.get(claveNombre(b.perfume)));
+        if (!x) continue;
+        x.botellas++;
+        x.comprado += Number(b.costo_mxn) ? costoTotal(b) : 0;
+        if (!enStock(b)) {
+          x.vendidas++;
+          x.vendido += ventaEfectiva(b);
+          x.ganancia += ganancia(b) ?? 0;
+        }
+        x.ultima = max(x.ultima, o.fecha);
+      }
     } else {
       for (const b of o.botellas) {
         if (enStock(b)) continue;
@@ -217,6 +231,13 @@ function estadisticasContactos(tipo, contactos, libro) {
   }
   return st;
 }
+
+/** Textos de la lista según el tipo. */
+const TEXTOS_TIPO = {
+  proveedor: { plural: "proveedores", buscar: "Buscar proveedor…", mas: "Más compras" },
+  cliente: { plural: "clientes", buscar: "Buscar cliente…", mas: "Más ventas" },
+  perfume: { plural: "perfumes", buscar: "Buscar perfume…", mas: "Más vendidos" },
+};
 
 // Distancia de edición (para sugerir nombres casi iguales).
 function distancia(a, b) {
@@ -258,8 +279,19 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
         const b = lista[j];
         const ka = a.clave;
         const kb = b.clave;
-        const prefijo = (ka.length >= 4 && kb.startsWith(ka)) || (kb.length >= 4 && ka.startsWith(kb));
-        const casi = ka.length >= 5 && kb.length >= 5 && distancia(ka, kb) <= 1;
+        // Tester y normal son perfumes distintos: no se sugieren.
+        if (ka.includes("tester") !== kb.includes("tester")) continue;
+        // Perfumes: "Hacivat" y "Hacivat X", o "Torino 21" y "Torino 22", son
+        // distintos. Solo se sugieren los que parecen error de dedo.
+        const esPerfume = tipo === "perfume";
+        if (esPerfume && ka.replace(/\D/g, "") !== kb.replace(/\D/g, "")) continue;
+        const prefijo =
+          !esPerfume && ((ka.length >= 4 && kb.startsWith(ka)) || (kb.length >= 4 && ka.startsWith(kb)));
+        const casi =
+          ka.length >= (esPerfume ? 6 : 5) &&
+          kb.length >= (esPerfume ? 6 : 5) &&
+          Math.abs(ka.length - kb.length) <= 1 &&
+          distancia(ka, kb) <= 1;
         if (!prefijo && !casi) continue;
         const id = [tipo, ...[ka, kb].sort()].join("|");
         if (noSon.has(id)) continue;
@@ -287,13 +319,14 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
       const y = st.get(b.id);
       if (orden === "az") return a.nombre.localeCompare(b.nombre, "es");
       if (orden === "reciente") return (y?.ultima || "").localeCompare(x?.ultima || "");
+      if (tipo === "perfume") return (y?.vendidas || 0) - (x?.vendidas || 0) || (y?.botellas || 0) - (x?.botellas || 0);
       return proveedor ? (y?.comprado || 0) - (x?.comprado || 0) : (y?.vendido || 0) - (x?.vendido || 0);
     });
 
   if (!contactos.length)
     return (
       <p className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
-        Aún no hay lista de {proveedor ? "proveedores" : "clientes"}. Corre el SQL de libro-botellas.sql en Supabase.
+        Aún no hay lista de {TEXTOS_TIPO[tipo].plural}. Corre el SQL de libro-botellas.sql en Supabase.
       </p>
     );
 
@@ -343,13 +376,13 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
         <input
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
-          placeholder={proveedor ? "Buscar proveedor…" : "Buscar cliente…"}
+          placeholder={TEXTOS_TIPO[tipo].buscar}
           className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-gray-300 text-base sm:text-sm"
         />
       </div>
       <div className="flex gap-2 overflow-x-auto -mx-3 px-3">
         {[
-          ["mas", proveedor ? "Más compras" : "Más ventas"],
+          ["mas", TEXTOS_TIPO[tipo].mas],
           ["reciente", "Más recientes"],
           ["az", "A-Z"],
         ].map(([k, t]) => (
@@ -365,7 +398,7 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
         ))}
       </div>
       <p className="text-xs text-gray-500">
-        {visibles.length} {proveedor ? "proveedores" : "clientes"}
+        {visibles.length} {TEXTOS_TIPO[tipo].plural}
       </p>
 
       <div className="bg-white rounded-xl border border-gray-200 divide-y divide-black/10 overflow-hidden">
@@ -390,7 +423,9 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
                 <span className="block text-xs text-gray-500">
                   {proveedor
                     ? `${x.ordenes || 0} órdenes · ${x.botellas || 0} botellas`
-                    : `${x.botellas || 0} botella${x.botellas === 1 ? "" : "s"}`}
+                    : tipo === "perfume"
+                      ? `${x.botellas || 0} comprada${x.botellas === 1 ? "" : "s"} · ${x.vendidas || 0} vendida${x.vendidas === 1 ? "" : "s"}`
+                      : `${x.botellas || 0} botella${x.botellas === 1 ? "" : "s"}`}
                   {x.ultima ? ` · última ${fechaCorta(x.ultima)}` : ""}
                   {(c.alias || []).length ? ` · ${(c.alias || []).length} variante${c.alias.length === 1 ? "" : "s"}` : ""}
                 </span>
@@ -459,6 +494,13 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
                 <Dato titulo="Comprado" valor={$(x.comprado)} />
                 <Dato titulo="Última compra" valor={x.ultima ? fechaCorta(x.ultima) : "—"} />
               </>
+            ) : contacto.tipo === "perfume" ? (
+              <>
+                <Dato titulo="Compradas" valor={x.botellas || 0} />
+                <Dato titulo="Vendidas" valor={x.vendidas || 0} />
+                <Dato titulo="Vendido" valor={$(x.vendido)} />
+                <Dato titulo="Ganancia" valor={$(x.ganancia)} verde />
+              </>
             ) : (
               <>
                 <Dato titulo="Botellas" valor={x.botellas || 0} />
@@ -469,7 +511,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             )}
           </div>
           <button type="button" onClick={() => onVer(contacto.nombre)} className="text-sm text-[#A47E3B] font-semibold underline">
-            Ver sus {proveedor ? "órdenes" : "botellas"}
+            Ver sus {proveedor ? "órdenes" : contacto.tipo === "perfume" ? "órdenes" : "botellas"}
           </button>
 
           <Campo etiqueta="Nombre oficial">
@@ -793,6 +835,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             ["tandas", "Tandas"],
             ["proveedores", "Proveedores"],
             ["clientes", "Clientes"],
+            ["perfumes", "Perfumes"],
             ["resumen", "Resumen"],
           ].map(([k, t]) => (
             <button
@@ -917,10 +960,10 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             <AdminTandas incrustado />
           </div>
         )}
-        {!cargando && !error && (tab === "proveedores" || tab === "clientes") && (
+        {!cargando && !error && (tab === "proveedores" || tab === "clientes" || tab === "perfumes") && (
           <ListaContactos
             key={tab}
-            tipo={tab === "proveedores" ? "proveedor" : "cliente"}
+            tipo={{ proveedores: "proveedor", clientes: "cliente", perfumes: "perfume" }[tab]}
             contactos={contactos}
             libro={libro}
             onAbrir={setEditandoContacto}

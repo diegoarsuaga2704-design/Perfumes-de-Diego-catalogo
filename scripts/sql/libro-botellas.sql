@@ -292,6 +292,8 @@ begin
    where id = d.id;
   if d.tipo = 'proveedor' then
     update libro_ordenes set proveedor = d.nombre where libro_clave(proveedor) = any(claves);
+  elsif d.tipo = 'perfume' then
+    update libro_botellas set perfume = d.nombre where libro_clave(perfume) = any(claves);
   else
     update libro_botellas set cliente = d.nombre where libro_clave(cliente) = any(claves);
   end if;
@@ -339,6 +341,9 @@ begin
   if c.tipo = 'proveedor' then
     update libro_ordenes set proveedor = btrim(p_nombre)
      where libro_clave(proveedor) = c.clave or libro_clave(proveedor) = any(c.alias);
+  elsif c.tipo = 'perfume' then
+    update libro_botellas set perfume = btrim(p_nombre)
+     where libro_clave(perfume) = c.clave or libro_clave(perfume) = any(c.alias);
   else
     update libro_botellas set cliente = btrim(p_nombre)
      where libro_clave(cliente) = c.clave or libro_clave(cliente) = any(c.alias);
@@ -438,8 +443,8 @@ begin
   -- varias veces).
   create temp table _libro_botellas_antes on commit drop as
     select lower(regexp_replace(o.proveedor, '\s', '', 'g')) || '|' || lower(o.orden) || '|' || coalesce(o.fecha::text, '')
-             || '|' || lower(btrim(b.perfume))
-             || '|' || row_number() over (partition by b.orden_id, lower(btrim(b.perfume)) order by b.posicion, b.id) as clave,
+             || '|' || libro_clave(b.perfume)
+             || '|' || row_number() over (partition by b.orden_id, libro_clave(b.perfume) order by b.posicion, b.id) as clave,
            b.cliente, b.fecha_venta, b.finalizada, b.guia, b.caja_id, b.importacion, b.en_texas
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id;
@@ -520,8 +525,8 @@ begin
              coalesce((b->>'finalizada')::boolean, false) as finalizada,
              (n - 1)::int as posicion,
              lower(regexp_replace(libro_nombre_oficial('proveedor', o->>'proveedor'), '\s', '', 'g')) || '|' || lower(coalesce(o->>'orden', '')) || '|' || coalesce(nullif(o->>'fecha', ''), '')
-               || '|' || lower(btrim(coalesce(b->>'perfume', '')))
-               || '|' || row_number() over (partition by lower(btrim(coalesce(b->>'perfume', ''))) order by n) as clave
+               || '|' || libro_clave(libro_nombre_oficial('perfume', coalesce(b->>'perfume', '')))
+               || '|' || row_number() over (partition by libro_clave(libro_nombre_oficial('perfume', coalesce(b->>'perfume', ''))) order by n) as clave
       from jsonb_array_elements(o->'botellas') with ordinality as t(b, n)
     ) x
     left join _libro_botellas_antes a on a.clave = x.clave;
@@ -625,6 +630,48 @@ update public.libro_ordenes o
 -- Deja todo lo que ya existe con su nombre oficial.
 update public.libro_ordenes set proveedor = proveedor where btrim(proveedor) <> '';
 update public.libro_botellas set cliente = cliente where btrim(cliente) <> '';
+
+-- ============ Perfumes: un nombre oficial y sus variantes ============
+-- Igual que proveedores y clientes: "Notre dame notte di natale" y "Notre
+-- Dame Notte Di Natale" quedan como uno solo (mayúsculas, acentos, espacios y
+-- signos no cuentan). Los que se escriben distinto se unen en la pestaña
+-- Perfumes. "Tester" sigue siendo otro perfume.
+do $$
+declare r record;
+begin
+  for r in select conname from pg_constraint
+            where conrelid = 'public.libro_contactos'::regclass and contype = 'c'
+              and pg_get_constraintdef(oid) like '%tipo%' loop
+    execute format('alter table public.libro_contactos drop constraint %I', r.conname);
+  end loop;
+end $$;
+alter table public.libro_contactos
+  add constraint libro_contactos_tipo_check check (tipo in ('proveedor', 'cliente', 'perfume'));
+
+-- Alta de los perfumes que ya hay: de cada grupo, el nombre más usado.
+insert into public.libro_contactos (tipo, nombre)
+select distinct on (k) 'perfume', nombre from (
+  select btrim(perfume) as nombre, public.libro_clave(perfume) as k, count(*) as n
+    from public.libro_botellas
+   where btrim(perfume) <> '' and public.libro_clave(perfume) <> ''
+   group by 1, 2
+) x order by k, n desc
+on conflict do nothing;
+
+create or replace function public.libro_botellas_perfume_oficial()
+returns trigger language plpgsql as $$
+begin
+  new.perfume := libro_nombre_oficial('perfume', new.perfume);
+  return new;
+end;
+$$;
+drop trigger if exists libro_botellas_perfume_oficial on public.libro_botellas;
+create trigger libro_botellas_perfume_oficial
+  before insert or update of perfume on public.libro_botellas
+  for each row execute function public.libro_botellas_perfume_oficial();
+
+-- Deja los que ya existen con su nombre oficial.
+update public.libro_botellas set perfume = perfume where btrim(perfume) <> '';
 
 -- ============ Botellas para ti (Diego) ============
 -- Si el cliente eres tú (contacto es_propio), la venta es exactamente lo que
