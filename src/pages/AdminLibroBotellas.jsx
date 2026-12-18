@@ -1377,8 +1377,11 @@ function OrdenCard({
   const [verTodas, setVerTodas] = useState(false);
   const filtrando = !!solo && solo.size < orden.botellas.length && !verTodas;
   const botellasVisibles = filtrando ? orden.botellas.filter((b) => solo.has(b.id)) : orden.botellas;
-  const vendidas = orden.botellas.filter((b) => ganancia(b) !== null && !enStock(b));
-  const gananciaOrden = vendidas.reduce((s, b) => s + ganancia(b), 0);
+  // Ganancia de toda la orden, también de las que aún no se venden (con su
+  // precio de venta capturado). Abajo dice cuánto es de las que faltan.
+  const conGanancia = orden.botellas.filter((b) => ganancia(b) !== null);
+  const gananciaOrden = conGanancia.reduce((s, b) => s + ganancia(b), 0);
+  const gananciaLibres = conGanancia.filter(enStock).reduce((s, b) => s + ganancia(b), 0);
   const llegaron = orden.botellas.filter((b) => b.en_mexico).length;
   const todasFinalizadas = orden.botellas.length > 0 && orden.botellas.every((b) => b.finalizada);
   // Para la skill "rastrear guías": qué guías de esta orden revisar y su link.
@@ -1421,10 +1424,13 @@ function OrdenCard({
               {!orden.por_comprar && ` · llegaron ${llegaron}/${orden.botellas.length}`}
             </p>
           </div>
-          {vendidas.length > 0 && (
+          {conGanancia.length > 0 && (
             <div className="text-right shrink-0">
               <p className={`font-bold ${gananciaOrden >= 0 ? "text-green-700" : "text-red-600"}`}>{$(gananciaOrden)}</p>
               <p className="text-[11px] text-gray-500">ganancia</p>
+              {gananciaLibres !== 0 && (
+                <p className="text-[11px] text-gray-400">{$(gananciaLibres)} sin vender</p>
+              )}
             </div>
           )}
         </div>
