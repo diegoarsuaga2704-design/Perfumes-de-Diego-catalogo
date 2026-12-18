@@ -8,9 +8,7 @@ import {
   Bell,
   Ticket,
   Newspaper,
-  Link2,
   Sparkles,
-  Images,
   LayoutGrid,
   Calculator,
   ShoppingBag,
@@ -173,18 +171,6 @@ export default function AdminPanel() {
             titulo="Portada del inicio"
             texto="Tarjetas de arriba: fotos, promos, links y fechas"
             onClick={ir("/admin/portada")}
-          />
-          <Acceso
-            icono={Link2}
-            titulo="Vincular decants y botellas"
-            texto="Enlaza los que estén escritos distinto"
-            onClick={ir("/admin/vincular")}
-          />
-          <Acceso
-            icono={Images}
-            titulo="Unificar fotos"
-            texto="Una sola foto para decant y botella"
-            onClick={ir("/admin/imagenes")}
           />
         </Seccion>
 
