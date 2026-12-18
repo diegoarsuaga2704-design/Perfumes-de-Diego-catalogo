@@ -339,24 +339,33 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
             {sugerencias.map(({ id, a, b }) => {
               const na = st.get(a.id)?.botellas || 0;
               const nb = st.get(b.id)?.botellas || 0;
-              const [destino, origen] = na >= nb ? [a, b] : [b, a];
+              // Primero el más usado; con el otro botón se queda el otro nombre.
+              const [primero, segundo] = na >= nb ? [a, b] : [b, a];
               return (
-                <div key={id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="flex-1 min-w-0">
-                    <b>{destino.nombre}</b> <span className="text-gray-400">y</span> <b>{origen.nombre}</b>
+                <div key={id} className="flex flex-wrap items-center gap-2 text-sm border-t border-gray-100 pt-2 first:border-0 first:pt-0">
+                  <span className="basis-full">
+                    <b>{primero.nombre}</b> <span className="text-gray-400">y</span> <b>{segundo.nombre}</b>
                   </span>
-                  <button
-                    type="button"
-                    disabled={uniendo === id}
-                    onClick={async () => {
-                      setUniendo(id);
-                      await onUnir(destino.id, [origen.id]);
-                      setUniendo(null);
-                    }}
-                    className="px-2.5 py-1 rounded-md bg-[#A47E3B] text-white text-xs font-semibold disabled:opacity-50"
-                  >
-                    {uniendo === id ? "Uniendo…" : `Sí, unir como "${destino.nombre}"`}
-                  </button>
+                  {[
+                    [primero, segundo],
+                    [segundo, primero],
+                  ].map(([destino, origen], k) => (
+                    <button
+                      key={destino.id}
+                      type="button"
+                      disabled={uniendo === id}
+                      onClick={async () => {
+                        setUniendo(id);
+                        await onUnir(destino.id, [origen.id]);
+                        setUniendo(null);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold disabled:opacity-50 ${
+                        k === 0 ? "bg-[#A47E3B] text-white" : "border border-[#A47E3B] text-[#A47E3B] bg-white"
+                      }`}
+                    >
+                      {uniendo === id ? "Uniendo…" : `Unir como "${destino.nombre}"`}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => descartar(id)}
