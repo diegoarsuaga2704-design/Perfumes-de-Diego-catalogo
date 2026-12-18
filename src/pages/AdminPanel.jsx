@@ -170,8 +170,8 @@ export default function AdminPanel() {
           />
           <Acceso
             icono={LayoutGrid}
-            titulo="Fotos de la portada"
-            texto="Fotos de la portada del inicio"
+            titulo="Portada del inicio"
+            texto="Tarjetas de arriba: fotos, promos, links y fechas"
             onClick={ir("/admin/portada")}
           />
           <Acceso

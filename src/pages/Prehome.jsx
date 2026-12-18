@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { SLIDES_PORTADA, TARJETAS_PORTADA, leerFotosCache, getFotosPortada } from "../functions/portada";
+import {
+  SLIDES_PORTADA,
+  TARJETAS_PORTADA,
+  leerFotosCache,
+  getFotosPortada,
+  leerSlidesCache,
+  getSlidesPortada,
+  slidesVisibles,
+} from "../functions/portada";
 import {
   MAX_POR_CARRIL,
   recientesHome,
@@ -25,8 +33,9 @@ import SEO from "../ui/SEO";
 import GrupoWhatsApp from "../ui/GrupoWhatsApp";
 import DecoracionTemporada from "../ui/DecoracionTemporada";
 
-// Página de inicio. Las fotos se cambian en /admin/portada, los textos de la
-// portada en src/functions/portada.js y qué perfumes van en cada carril en
+// Página de inicio. La portada deslizable (fotos, textos, links, fechas) se
+// edita en /admin/portada (tabla portada_slides; si falla, las de
+// src/functions/portada.js) y qué perfumes van en cada carril en
 // src/functions/seccionesHome.js (que también usa la versión para Google).
 function Prehome() {
   const temporada = getTemporada();
@@ -36,9 +45,17 @@ function Prehome() {
   // para no enseñar una foto y luego cambiarla.
   const [fotos, setFotos] = useState(leerFotosCache);
   const [fotosCasas, setFotosCasas] = useState({});
+  // Tarjetas de la portada (editables). null = aún no se leen o no se pudo.
+  const [filasSlides, setFilasSlides] = useState(leerSlidesCache);
+  const [slidesFallaron, setSlidesFallaron] = useState(false);
   useEffect(() => {
     let cancelado = false;
     getFotosPortada().then((f) => !cancelado && setFotos(f));
+    getSlidesPortada().then((filas) => {
+      if (cancelado) return;
+      if (filas) setFilasSlides(filas);
+      else setSlidesFallaron(true);
+    });
     getCasasConImagen()
       .then((c) => !cancelado && setFotosCasas(Object.fromEntries(c.map((x) => [x.nombre, x.imagen_hero]))))
       .catch(() => {});
@@ -48,13 +65,19 @@ function Prehome() {
   }, []);
   const conFoto = (t) => ({ ...t, image: fotos ? fotos[t.clave] || t.image : null });
 
-  const slides = SLIDES_PORTADA.filter((s) => temporada || s.clave !== "slide-temporada").map((s) =>
+  // Las de siempre: si aún no existe la tabla o falla la conexión.
+  const slidesFijos = SLIDES_PORTADA.filter((s) => temporada || s.clave !== "slide-temporada").map((s) =>
     conFoto(
       s.clave === "slide-temporada"
         ? { ...s, title: TEXTOS_TEMPORADA[temporada].titulo, texto: TEXTOS_TEMPORADA[temporada].subtitulo, etiqueta: "Temporada" }
         : s,
     ),
   );
+  const slides = filasSlides
+    ? slidesVisibles(filasSlides, temporada, TEXTOS_TEMPORADA)
+    : slidesFallaron
+        ? slidesFijos
+        : slidesFijos.map((s) => ({ ...s, image: null })); // primera visita: sin foto hasta saber cuál va
 
   const carriles = useMemo(() => {
     // Decant y botella del mismo perfume en una sola tarjeta.

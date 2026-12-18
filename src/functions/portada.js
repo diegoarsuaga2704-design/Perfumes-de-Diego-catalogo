@@ -117,3 +117,117 @@ export async function guardarFotoPortada(clave, imagen) {
     .upsert({ clave, imagen, updated_at: new Date().toISOString() }, { onConflict: "clave" });
   if (error) throw error;
 }
+
+// ---------- Portada deslizable editable (tabla portada_slides) ----------
+// Se edita en /admin/portada. Si la tabla aún no existe (falta correr
+// scripts/sql/portada-slides.sql) o falla la conexión, se usan las de arriba.
+
+const KEY_CACHE_SLIDES = "perfumes-diego-portada-slides";
+
+const hoyLocal = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+};
+
+/** Tarjetas guardadas la última vez (para mostrarlas sin esperar). */
+export function leerSlidesCache() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY_CACHE_SLIDES) || "null");
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Todas las tarjetas en orden, o null si no se pudieron leer. */
+export async function getSlidesPortada() {
+  const { data, error } = await supabase
+    .from("portada_slides")
+    .select("*")
+    .order("orden", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    console.error("Error leyendo portada_slides:", error);
+    return null;
+  }
+  try {
+    localStorage.setItem(KEY_CACHE_SLIDES, JSON.stringify(data || []));
+  } catch {
+    // sin localStorage
+  }
+  return data || [];
+}
+
+/**
+ * ¿Cómo está la tarjeta hoy? "visible" | "apagada" | "programada" (aún no
+ * empieza) | "vencida" (ya pasó su fecha) | "fuera de temporada".
+ */
+export function estadoSlide(s, temporada, hoy = hoyLocal()) {
+  if (!s.activo) return "apagada";
+  if (s.desde && hoy < s.desde) return "programada";
+  if (s.hasta && hoy > s.hasta) return "vencida";
+  if (s.automatica === "temporada" && !temporada) return "fuera de temporada";
+  return "visible";
+}
+
+/**
+ * Tarjetas que se ven hoy, listas para HeroSlider. La de temporada toma su
+ * título y texto de la temporada en curso.
+ */
+export function slidesVisibles(filas, temporada, textosTemporada, hoy = hoyLocal()) {
+  return (filas || [])
+    .filter((s) => estadoSlide(s, temporada, hoy) === "visible")
+    .map((s) => {
+      const t = s.automatica === "temporada" && temporada ? textosTemporada?.[temporada] : null;
+      return {
+        clave: `slide-${s.id}`,
+        etiqueta: s.etiqueta,
+        title: t?.titulo || s.titulo,
+        texto: t?.subtitulo || s.texto,
+        boton: s.boton,
+        to: s.link || "/",
+        image: s.imagen,
+        alt: s.alt || s.titulo,
+      };
+    });
+}
+
+const filaSlide = (s) => ({
+  orden: Number(s.orden) || 0,
+  activo: !!s.activo,
+  automatica: s.automatica || null,
+  etiqueta: String(s.etiqueta || "").trim(),
+  titulo: String(s.titulo || "").trim(),
+  texto: String(s.texto || "").trim(),
+  boton: String(s.boton || "").trim() || "Ver más",
+  link: String(s.link || "").trim() || "/",
+  imagen: s.imagen || null,
+  alt: String(s.alt || "").trim(),
+  desde: s.desde || null,
+  hasta: s.hasta || null,
+  updated_at: new Date().toISOString(),
+});
+
+/** Crea o actualiza una tarjeta. Devuelve la fila guardada. */
+export async function guardarSlide(s) {
+  const q = s.id
+    ? supabase.from("portada_slides").update(filaSlide(s)).eq("id", s.id)
+    : supabase.from("portada_slides").insert(filaSlide(s));
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function borrarSlide(id) {
+  const { error } = await supabase.from("portada_slides").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/** Guarda el orden nuevo (lista de ids de arriba a abajo). */
+export async function reordenarSlides(ids) {
+  for (const [i, id] of ids.entries()) {
+    const { error } = await supabase.from("portada_slides").update({ orden: i }).eq("id", id);
+    if (error) throw error;
+  }
+}

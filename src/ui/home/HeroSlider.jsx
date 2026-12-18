@@ -110,10 +110,15 @@ export default function HeroSlider({ slides = [] }) {
         className="flex overflow-x-auto snap-x snap-mandatory shadow-sm md:rounded-lg bg-[#141014] md:cursor-grab md:active:cursor-grabbing select-none"
         style={{ scrollbarWidth: "none" }}
       >
-        {slides.map((s, i) => (
-          <Link
+        {slides.map((s, i) => {
+          // Link a otra página (http…): se abre en otra pestaña.
+          const externo = /^https?:\/\//i.test(s.to || "");
+          const Enlace = externo ? "a" : Link;
+          const destino = externo ? { href: s.to, target: "_blank", rel: "noopener noreferrer" } : { to: s.to };
+          return (
+          <Enlace
             key={s.clave}
-            to={s.to}
+            {...destino}
             draggable={false}
             tabIndex={i === actual ? 0 : -1}
             className="group relative shrink-0 w-full snap-center overflow-hidden aspect-[4/5] sm:aspect-[16/10] md:aspect-[16/7] bg-[#141014] text-white md:flex"
@@ -147,8 +152,9 @@ export default function HeroSlider({ slides = [] }) {
                 {s.boton}
               </span>
             </div>
-          </Link>
-        ))}
+          </Enlace>
+          );
+        })}
       </div>
 
       {slides.length > 1 && (
