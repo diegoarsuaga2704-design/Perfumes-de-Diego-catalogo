@@ -54,7 +54,15 @@ function crearCopo(radio, color, contorno) {
   return { canvas: c, lado };
 }
 
+// Si el celular se queda sin memoria de gráficos (pantallazo negro), el
+// navegador borra el lienzo y los copos ya no se ven: en ese caso se crea un
+// lienzo nuevo.
 export function Nieve() {
+  const [vez, setVez] = useState(0);
+  return <LienzoNieve key={vez} onPerdido={() => setVez((v) => v + 1)} />;
+}
+
+function LienzoNieve({ onPerdido }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -67,7 +75,10 @@ export function Nieve() {
     let alto = 0;
     let copos = [];
     let raf = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let perdido = false;
+    // En celular basta 1.5x: el lienzo ocupa toda la pantalla y a 2x pesa
+    // casi el doble en memoria de gráficos.
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 640 ? 1.5 : 2);
 
     // Copos ya dibujados: 3 tamaños × 2 colores.
     const TAMANOS = [3.5, 5, 6.5];
@@ -95,12 +106,19 @@ export function Nieve() {
     // Al cambiar el tamaño (en celular pasa varias veces al cargar, cuando se
     // esconde la barra del navegador) solo se ajusta el lienzo: los copos se
     // quedan donde van, no se vuelven a repartir.
+    // Ojo: en celular al bajar la página la barra del navegador aparece y
+    // desaparece, y eso cambia el alto muchas veces. Rehacer el lienzo en cada
+    // cambio llena la memoria de gráficos (pantallazo negro), así que solo se
+    // rehace si cambia el ancho (girar el celular) o si la pantalla crece.
     const medir = () => {
       const anchoPrevio = ancho;
-      ancho = window.innerWidth;
-      alto = window.innerHeight;
-      canvas.width = ancho * dpr;
-      canvas.height = alto * dpr;
+      const nuevoAncho = window.innerWidth;
+      const nuevoAlto = Math.max(window.innerHeight, nuevoAncho === ancho ? alto : 0);
+      if (nuevoAncho === ancho && nuevoAlto === alto) return;
+      ancho = nuevoAncho;
+      alto = nuevoAlto;
+      canvas.width = Math.round(ancho * dpr);
+      canvas.height = Math.round(alto * dpr);
       canvas.style.width = `${ancho}px`;
       canvas.style.height = `${alto}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -140,10 +158,20 @@ export function Nieve() {
       raf = requestAnimationFrame(dibujar);
     };
 
+    // Lienzo perdido (el sistema liberó la memoria de gráficos): otro nuevo.
+    const alPerder = () => {
+      if (perdido) return;
+      perdido = true;
+      cancelAnimationFrame(raf);
+      onPerdido();
+    };
+
     const alCambiarVisibilidad = () => {
       cancelAnimationFrame(raf);
       ultimo = 0;
-      if (!document.hidden) raf = requestAnimationFrame(dibujar);
+      if (document.hidden) return;
+      if (ctx.isContextLost?.()) return alPerder();
+      raf = requestAnimationFrame(dibujar);
     };
 
     medir();
@@ -154,11 +182,16 @@ export function Nieve() {
     });
     window.addEventListener("resize", medir);
     document.addEventListener("visibilitychange", alCambiarVisibilidad);
+    window.addEventListener("pageshow", alCambiarVisibilidad);
+    canvas.addEventListener("contextlost", alPerder);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", medir);
       document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+      window.removeEventListener("pageshow", alCambiarVisibilidad);
+      canvas.removeEventListener("contextlost", alPerder);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
@@ -220,6 +253,8 @@ function TramoGuirnalda({ indice }) {
     return (
       <g key={j} transform={`translate(${x} ${cy + 2})`}>
         <rect x="-2" y="0" width="4" height="3.5" rx="0.8" fill="#4a4a4a" />
+        {/* Brillo fijo (sin filtros animados: en celular pesan mucho). */}
+        <ellipse cx="0" cy="8" rx="6" ry="7.5" fill={color} opacity="0.18" />
         <ellipse
           cx="0"
           cy="8"
@@ -227,7 +262,7 @@ function TramoGuirnalda({ indice }) {
           ry="5"
           fill={color}
           className="pdd-foco"
-          style={{ animationDelay: `${retraso}s`, color }}
+          style={{ animationDelay: `${retraso}s` }}
         />
         <ellipse cx="-1.1" cy="6.3" rx="0.9" ry="1.6" fill="#fff" opacity="0.55" />
       </g>
@@ -276,8 +311,8 @@ export function Guirnalda() {
       ))}
       <style>{`
         @keyframes pdd-foco {
-          0%, 100% { opacity: 1; filter: drop-shadow(0 0 4px currentColor); }
-          50% { opacity: 0.45; filter: none; }
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.45; }
         }
         .pdd-foco { animation: pdd-foco 2.4s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) { .pdd-foco { animation: none; } }
