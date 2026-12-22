@@ -40,6 +40,48 @@ export function resumenPorMes(ordenes) {
 }
 
 /**
+ * Totales por mes como la hoja del Excel: cada botella cuenta en el mes en que
+ * se COMPRÓ (fecha de la orden) y su ganancia cuenta aunque aún no se venda
+ * ("si vendiera todo"), con el precio de venta capturado.
+ *   botellas: compradas ese mes · vendidas: de esas, las que ya tienen cliente
+ *   costo / venta / ganancia: de todas las que tienen costo y venta
+ *   gananciaLibres: la parte de la ganancia que es de las aún sin vender
+ */
+export function resumenComoExcel(ordenes) {
+  const meses = new Map();
+  for (const o of ordenes) {
+    if (o.por_comprar || !o.fecha) continue;
+    const [anio, mes] = o.fecha.split("-").map(Number);
+    const clave = `${anio}-${String(mes).padStart(2, "0")}`;
+    if (!meses.has(clave))
+      meses.set(clave, {
+        clave,
+        anio,
+        mes,
+        etiqueta: `${MESES[mes - 1]} ${anio}`,
+        botellas: 0,
+        vendidas: 0,
+        costo: 0,
+        venta: 0,
+        ganancia: 0,
+        gananciaLibres: 0,
+      });
+    const m = meses.get(clave);
+    for (const b of o.botellas) {
+      m.botellas++;
+      if (!enStock(b)) m.vendidas++;
+      const g = ganancia(b);
+      if (g === null) continue;
+      m.costo += costoTotal(b);
+      m.venta += ventaEfectiva(b);
+      m.ganancia += g;
+      if (enStock(b)) m.gananciaLibres += g;
+    }
+  }
+  return [...meses.values()].sort((a, b) => b.clave.localeCompare(a.clave));
+}
+
+/**
  * Botellas sin cliente (stock): cuántas, cuánto costaron y en cuánto se
  * venderían. También las vendidas que aún no se finalizan (falta cobrar o
  * entregar) y las que no han llegado a México.

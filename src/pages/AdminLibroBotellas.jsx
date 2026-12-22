@@ -59,7 +59,7 @@ import {
   actualizarRastreo,
   PAQUETERIAS,
 } from "../functions/libroBotellas";
-import { resumenPorMes, resumenStock } from "../functions/libroResumen";
+import { resumenPorMes, resumenComoExcel, resumenStock } from "../functions/libroResumen";
 
 // Libro de pedidos de botellas: lo que antes era la hoja "Pedidos Botellas"
 // del Excel. En celular, cada orden es una tarjeta; los cálculos (pesos,
@@ -2727,8 +2727,28 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
   );
 }
 
+const KEY_MODO_RESUMEN = "libro-resumen-modo";
+
 function Resumen({ libro }) {
-  const meses = useMemo(() => resumenPorMes(libro), [libro]);
+  // "real": lo vendido en cada mes · "excel": lo comprado en cada mes, con la
+  // ganancia como si se vendiera todo (como la hoja del Excel).
+  const [modo, setModoEstado] = useState(() => {
+    try {
+      return localStorage.getItem(KEY_MODO_RESUMEN) === "excel" ? "excel" : "real";
+    } catch {
+      return "real";
+    }
+  });
+  const setModo = (m) => {
+    setModoEstado(m);
+    try {
+      localStorage.setItem(KEY_MODO_RESUMEN, m);
+    } catch {
+      // sin almacenamiento
+    }
+  };
+  const excel = modo === "excel";
+  const meses = useMemo(() => (excel ? resumenComoExcel(libro) : resumenPorMes(libro)), [libro, excel]);
   const stock = useMemo(() => resumenStock(libro), [libro]);
   const anios = [...new Set(meses.map((m) => m.anio))].sort((a, b) => b - a);
   const [anio, setAnio] = useState(anios[0] || new Date().getFullYear());
@@ -2740,16 +2760,22 @@ function Resumen({ libro }) {
       costo: t.costo + m.costo,
       venta: t.venta + m.venta,
       ganancia: t.ganancia + m.ganancia,
+      gananciaLibres: t.gananciaLibres + (m.gananciaLibres || 0),
     }),
-    { botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0 },
+    { botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0, gananciaLibres: 0 },
   );
   const pct = (g, c) => (c ? `${Math.round((g / c) * 100)}%` : "—");
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <Dato titulo={`Ganancia ${anio}`} valor={$(total.ganancia)} verde />
-        <Dato titulo={`Vendido ${anio}`} valor={$(total.venta)} />
+        <Dato
+          titulo={excel ? `Ganancia ${anio} si vendieras todo` : `Ganancia ${anio}`}
+          valor={$(total.ganancia)}
+          verde
+          nota={excel && total.gananciaLibres ? `${$(total.gananciaLibres)} es de lo que aún no vendes` : undefined}
+        />
+        <Dato titulo={excel ? `Venta ${anio} si vendieras todo` : `Vendido ${anio}`} valor={$(total.venta)} />
         <Dato
           titulo="En stock"
           valor={`${stock.botellas} botellas`}
@@ -2761,6 +2787,23 @@ function Resumen({ libro }) {
           valor={`${stock.porFinalizar} botellas`}
           nota={`Falta cobrar o entregar · ${$(stock.ventaPorFinalizar)}`}
         />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {[
+          ["real", "Real: lo que vendí"],
+          ["excel", "Como mi Excel: si vendiera todo"],
+        ].map(([k, t]) => (
+          <button
+            key={k}
+            onClick={() => setModo(k)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-semibold border ${
+              modo === k ? "bg-[#2C2C2C] text-white border-[#2C2C2C]" : "bg-white text-gray-700 border-gray-300"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
       </div>
 
       <div className="flex gap-2">
@@ -2782,8 +2825,17 @@ function Resumen({ libro }) {
           <thead className="bg-gray-50 text-xs text-gray-500">
             <tr>
               <th className="text-left px-3 py-2">Mes</th>
-              <th className="text-right px-2 py-2">Vendidas</th>
-              <th className="text-right px-2 py-2 hidden sm:table-cell">Compradas</th>
+              {excel ? (
+                <>
+                  <th className="text-right px-2 py-2">Compradas</th>
+                  <th className="text-right px-2 py-2 hidden sm:table-cell">Ya vendidas</th>
+                </>
+              ) : (
+                <>
+                  <th className="text-right px-2 py-2">Vendidas</th>
+                  <th className="text-right px-2 py-2 hidden sm:table-cell">Compradas</th>
+                </>
+              )}
               <th className="text-right px-2 py-2 hidden sm:table-cell">Costo</th>
               <th className="text-right px-2 py-2 hidden sm:table-cell">Venta</th>
               <th className="text-right px-3 py-2">Ganancia</th>
@@ -2793,19 +2845,22 @@ function Resumen({ libro }) {
             {delAnio.map((m) => (
               <tr key={m.clave}>
                 <td className="px-3 py-2.5">{m.etiqueta.split(" ")[0]}</td>
-                <td className="text-right px-2 text-gray-600">{m.vendidas}</td>
-                <td className="text-right px-2 text-gray-400 hidden sm:table-cell">{m.botellas}</td>
+                <td className="text-right px-2 text-gray-600">{excel ? m.botellas : m.vendidas}</td>
+                <td className="text-right px-2 text-gray-400 hidden sm:table-cell">{excel ? m.vendidas : m.botellas}</td>
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.costo)}</td>
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.venta)}</td>
                 <td className="text-right px-3 font-semibold text-green-700">
                   {$(m.ganancia)} <span className="text-xs text-gray-400 font-normal">{pct(m.ganancia, m.costo)}</span>
+                  {excel && m.gananciaLibres > 0 && (
+                    <span className="block text-[11px] text-gray-400 font-normal">{$(m.gananciaLibres)} sin vender</span>
+                  )}
                 </td>
               </tr>
             ))}
             <tr className="bg-gray-50 font-bold">
               <td className="px-3 py-2.5">Total {anio}</td>
-              <td className="text-right px-2">{total.vendidas}</td>
-              <td className="text-right px-2 hidden sm:table-cell">{total.botellas}</td>
+              <td className="text-right px-2">{excel ? total.botellas : total.vendidas}</td>
+              <td className="text-right px-2 hidden sm:table-cell">{excel ? total.vendidas : total.botellas}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.costo)}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.venta)}</td>
               <td className="text-right px-3 text-green-700">{$(total.ganancia)}</td>
@@ -2814,9 +2869,9 @@ function Resumen({ libro }) {
         </table>
       </div>
       <p className="text-xs text-gray-500">
-        Cada venta cuenta en el mes en que se vendió: el día que le pusiste cliente a la botella (puedes
-        corregirlo en la orden). Las de stock no suman ganancia hasta que tengan cliente. Compradas = botellas
-        de órdenes de ese mes.
+        {excel
+          ? "Como tu hoja de Excel: cada botella cuenta en el mes en que la compraste (fecha de la orden) y su ganancia cuenta aunque todavía no la vendas, con el precio de venta que capturaste. Las que no tienen precio de venta no suman. Lo tuyo (Diego) cuenta en $0."
+          : "Cada venta cuenta en el mes en que se vendió: el día que le pusiste cliente a la botella (puedes corregirlo en la orden). Las de stock no suman ganancia hasta que tengan cliente. Compradas = botellas de órdenes de ese mes."}
       </p>
     </div>
   );
