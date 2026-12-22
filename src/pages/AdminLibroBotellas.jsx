@@ -25,6 +25,7 @@ import {
   guardarOrden,
   borrarOrden,
   actualizarBotella,
+  actualizarBotellas,
   guardarBotella,
   getCajas,
   guardarCaja,
@@ -792,6 +793,24 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
     }
   };
 
+  // Cambia Con guía / En Texas / En México de todas las botellas de la orden
+  // que no estén finalizadas, de una vez.
+  const cambiarTodas = async (ordenId, cambios) => {
+    const orden = libro.find((o) => o.id === ordenId);
+    const ids = (orden?.botellas || []).filter((b) => !b.finalizada).map((b) => b.id);
+    if (!ids.length) return;
+    const antes = new Map(orden.botellas.map((b) => [b.id, b]));
+    const aplicar = (fn) =>
+      setLibro((l) => l.map((o) => (o.id !== ordenId ? o : { ...o, botellas: o.botellas.map((b) => (ids.includes(b.id) ? fn(b) : b)) })));
+    aplicar((b) => ({ ...b, ...cambios }));
+    try {
+      await actualizarBotellas(ids, cambios);
+    } catch {
+      aplicar((b) => ({ ...b, ...Object.fromEntries(Object.keys(cambios).map((k) => [k, antes.get(b.id)[k]])) }));
+      alert("No se pudo guardar el cambio. Revisa tu conexión.");
+    }
+  };
+
   const descargar = async () => {
     setDescargando(true);
     try {
@@ -931,6 +950,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
                   resaltarStock={filtro === "stock"}
                   onEditar={() => setEditando(o)}
                   onCambiarBotella={(bid, c) => cambiarBotella(o.id, bid, c)}
+                  onCambiarTodas={(c) => cambiarTodas(o.id, c)}
                   onAbrirBotella={(bid) => setDetalle({ ordenId: o.id, botellaId: bid })}
                   onComprada={async ({ numero, proveedor }) => {
                     const fecha = new Date().toLocaleDateString("en-CA");
@@ -1337,10 +1357,72 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
 // distinguir dónde termina una y empieza otra.
 const AMARILLO_ORDEN = "bg-[#FFF3D1] border-[#EBD597]";
 
+/**
+ * "Toda la orden": pone Con guía / En Texas / En México en Sí o No a todas las
+ * botellas de la orden que no están finalizadas (para órdenes grandes).
+ */
+function TodaLaOrden({ botellas, onCambiar }) {
+  const [abierto, setAbierto] = useState(false);
+  const cuantas = (k) => botellas.filter((b) => b[k]).length;
+  const opciones = [
+    // [etiqueta, campo, cambios para Sí, cambios para No]
+    ["Con guía", "abierto", { abierto: true }, { abierto: false, en_texas: false, en_mexico: false }],
+    ["En Texas", "en_texas", { en_texas: true, abierto: true }, { en_texas: false }],
+    ["En México", "en_mexico", { en_mexico: true, abierto: true }, { en_mexico: false }],
+  ];
+  return (
+    <div className="px-3 sm:px-4 pb-2">
+      {!abierto ? (
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="text-xs font-semibold text-[#A47E3B] underline"
+        >
+          Cambiar toda la orden ({botellas.length} botellas)
+        </button>
+      ) : (
+        <div className="rounded-lg border border-gray-200 bg-white/70 p-2 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-gray-700">
+              Toda la orden · {botellas.length} botellas sin finalizar
+            </p>
+            <button type="button" onClick={() => setAbierto(false)} aria-label="Cerrar" className="p-1 text-gray-500">
+              <X size={14} />
+            </button>
+          </div>
+          {opciones.map(([etiqueta, campo, si, no]) => (
+            <div key={campo} className="flex items-center gap-2 text-xs">
+              <span className="w-20 shrink-0 text-gray-700">{etiqueta}</span>
+              <button
+                type="button"
+                onClick={() => onCambiar(si)}
+                className="px-2.5 py-1 rounded-md border border-green-300 bg-green-50 text-green-800 font-semibold"
+              >
+                Todas Sí
+              </button>
+              <button
+                type="button"
+                onClick={() => onCambiar(no)}
+                className="px-2.5 py-1 rounded-md border border-red-300 bg-red-50 text-red-700 font-semibold"
+              >
+                Todas No
+              </button>
+              <span className="text-gray-500">
+                {cuantas(campo)}/{botellas.length} en Sí
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OrdenCard({
   orden,
   onEditar,
   onCambiarBotella,
+  onCambiarTodas,
   onAbrirBotella,
   onComprada,
   resaltarStock,
@@ -1486,6 +1568,9 @@ function OrdenCard({
             Ver todas
           </button>
         </p>
+      )}
+      {!orden.por_comprar && onCambiarTodas && orden.botellas.filter((b) => !b.finalizada).length > 1 && (
+        <TodaLaOrden botellas={orden.botellas.filter((b) => !b.finalizada)} onCambiar={onCambiarTodas} />
       )}
       {(() => {
         const grupos = gruposPorGuia({ ...orden, botellas: botellasVisibles });

@@ -375,6 +375,13 @@ export async function actualizarBotella(id, cambios) {
   if (error) throw error;
 }
 
+/** Mismo cambio a varias botellas a la vez ("Cambiar toda la orden"). */
+export async function actualizarBotellas(ids, cambios) {
+  if (!ids.length) return;
+  const { error } = await supabase.from("libro_botellas").update(cambios).in("id", ids);
+  if (error) throw error;
+}
+
 /**
  * Guarda una sola botella (el detalle que se abre al tocar el perfume).
  * Devuelve la fila como quedó guardada.
