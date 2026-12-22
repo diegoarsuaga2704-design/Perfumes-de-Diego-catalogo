@@ -8,7 +8,7 @@ Diego, CEO. Trabajo solo. Una pregunta máxima por mensaje. Doy formato exacto: 
 
 ## Sistemas
 - **Sistema A (catálogo público):** /, /botellas, /decants, /casa/:slug, /sobre-mi. Admin en /admin/perfumes.
-- **Sistema B (admin financiero interno):** /admin/pedidos-botellas (libro de compras a proveedores, reemplaza la hoja "Pedidos Botellas" del Excel; tablas libro_ordenes y libro_botellas, SQL en scripts/sql/libro-botellas.sql). Pendientes por migrar del Excel: decants parciales, anual, tandas. Las páginas viejas (/admin/decants-parciales, /admin/tandas, /admin/finanzas, /admin/clientes, /admin/proveedores) ya no existen en el código.
+- **Sistema B (admin financiero interno):** /admin/pedidos-botellas (libro de compras a proveedores, reemplaza la hoja "Pedidos Botellas" del Excel; tablas libro_ordenes y libro_botellas, SQL en scripts/sql/libro-botellas.sql). Pestañas: Órdenes, Cajas, Tandas (libro_tandas, scripts/sql/libro-tandas.sql), Decants y parciales (libro_decants, scripts/sql/libro-decants.sql), Proveedores, Clientes, Perfumes, Resumen (incluye decants). Las páginas viejas (/admin/decants-parciales, /admin/tandas, /admin/finanzas, /admin/clientes, /admin/proveedores) ya no existen en el código.
 
 ## Convenciones técnicas
 - Wrapper de rutas admin: `ProtectedAdminRoute` (NO RequireAuth).
