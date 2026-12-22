@@ -2791,8 +2791,8 @@ function Resumen({ libro }) {
 
       <div className="flex flex-wrap gap-2">
         {[
-          ["real", "Real: lo que vendí"],
-          ["excel", "Como mi Excel: si vendiera todo"],
+          ["real", "Vendido"],
+          ["excel", "Si vendo todo"],
         ].map(([k, t]) => (
           <button
             key={k}
