@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Plus, Upload, X, Pencil, Trash2, ChevronRight, Check, Search } from "lucide-react";
+import { ArrowLeft, Plus, X, Pencil, Trash2, ChevronRight, Check, Search } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
 import { getContactos } from "../functions/libroBotellas";
@@ -11,8 +11,6 @@ import {
   guardarLugar,
   actualizarLugar,
   borrarLugar,
-  leerTandasExcel,
-  importarTandas,
   cuentasLugar,
   cuentasTanda,
   semanaActual,
@@ -56,7 +54,6 @@ export default function AdminTandas({ incrustado = false }) {
   const [error, setError] = useState("");
   const [abierta, setAbierta] = useState(null); // id de la tanda que se ve
   const [editandoTanda, setEditandoTanda] = useState(null);
-  const [importar, setImportar] = useState(false);
   const [verTerminadas, setVerTerminadas] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const q = normalizarTexto(busqueda.trim());
@@ -122,15 +119,7 @@ export default function AdminTandas({ incrustado = false }) {
                 <Pencil size={14} /> Editar tanda
               </button>
             </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setImportar(true)}
-              className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-gray-700 border border-gray-300 rounded-md px-2.5 py-1.5 bg-white"
-            >
-              <Upload size={14} /> Importar desde Excel
-            </button>
-          )}
+          ) : null}
         </div>
       )}
       {!incrustado && (
@@ -146,16 +135,6 @@ export default function AdminTandas({ incrustado = false }) {
           <h1 className="text-lg sm:text-xl font-bold flex-1 truncate">
             {tanda ? `Tanda ${tanda.numero ?? ""}` : "Tandas"}
           </h1>
-          {!tanda && (
-            <button
-              onClick={() => setImportar(true)}
-              className="p-2 rounded-md hover:bg-white/10"
-              title="Importar desde Excel"
-              aria-label="Importar desde Excel"
-            >
-              <Upload size={20} />
-            </button>
-          )}
           {tanda && (
             <button
               onClick={() => setEditandoTanda(tanda)}
@@ -199,8 +178,7 @@ export default function AdminTandas({ incrustado = false }) {
               ))}
             {!q && !tandas.length && (
               <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
-                Aún no hay tandas. Toca <b>+</b> para crear una, o importa tu Excel con el botón{" "}
-                <Upload size={14} className="inline" /> de arriba.
+                Aún no hay tandas. Toca <b>+</b> para crear una.
               </div>
             )}
             {!q && activas.map(({ t, c }, i) => (
@@ -260,16 +238,6 @@ export default function AdminTandas({ incrustado = false }) {
         />
       )}
 
-      {importar && (
-        <ImportarTandas
-          onCerrar={() => setImportar(false)}
-          onListo={async () => {
-            setImportar(false);
-            setCargando(true);
-            await cargar();
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -764,73 +732,6 @@ function EditorLugar({ tanda, inicial, onCerrar, onGuardado }) {
               <Trash2 size={14} /> Quitar este lugar
             </button>
           ))}
-      </div>
-    </div>
-  );
-}
-
-function ImportarTandas({ onCerrar, onListo }) {
-  const [leido, setLeido] = useState(null);
-  const [estado, setEstado] = useState("");
-  const [trabajando, setTrabajando] = useState(false);
-
-  const leer = async (archivo) => {
-    if (!archivo) return;
-    setTrabajando(true);
-    setEstado("Leyendo el Excel…");
-    try {
-      setLeido(await leerTandasExcel(archivo));
-      setEstado("");
-    } catch (e) {
-      setEstado(e.message || "No se pudo leer el archivo.");
-    } finally {
-      setTrabajando(false);
-    }
-  };
-
-  const lugares = leido?.reduce((n, t) => n + t.lugares.length, 0) || 0;
-
-  return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center">
-      <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-gray-900">Importar tandas desde Excel</h2>
-          <button onClick={onCerrar} aria-label="Cerrar" className="p-1">
-            <X size={20} />
-          </button>
-        </div>
-        <p className="text-sm text-gray-600">
-          Elige tu archivo de Excel. Se lee la hoja <b>Tandas</b>.
-        </p>
-        <input type="file" accept=".xlsx" onChange={(e) => leer(e.target.files?.[0])} disabled={trabajando} className="block w-full text-sm" />
-        {leido && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-gray-800 space-y-1">
-            <p>
-              Encontré <b>{leido.length} tandas</b> con <b>{lugares} lugares</b> (de la{" "}
-              {Math.min(...leido.map((t) => t.numero))} a la {Math.max(...leido.map((t) => t.numero))}).
-            </p>
-            <p>Reemplaza las tandas del Excel; las que creaste solo en la página se conservan.</p>
-          </div>
-        )}
-        {estado && <p className="text-sm text-gray-700">{estado}</p>}
-        <button
-          onClick={async () => {
-            setTrabajando(true);
-            setEstado("Importando…");
-            try {
-              await importarTandas(leido);
-              await onListo();
-            } catch (e) {
-              console.error(e);
-              setEstado("No se pudo importar. ¿Ya corriste el SQL de libro-tandas.sql?");
-              setTrabajando(false);
-            }
-          }}
-          disabled={!leido || trabajando}
-          className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-40"
-        >
-          Importar
-        </button>
       </div>
     </div>
   );

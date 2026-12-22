@@ -11,7 +11,6 @@ import {
   X,
   Trash2,
   Download,
-  Upload,
   Truck,
   RefreshCw,
   Package,
@@ -42,7 +41,6 @@ import {
   marcarComprada,
   claveNombre,
   borrarBotella,
-  importarLibro,
   costoTotal,
   ganancia,
   margen,
@@ -633,7 +631,6 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
         setContactos(cs);
       })
       .catch(() => setContactos([]));
-  const [importar, setImportar] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
   const cargar = () =>
@@ -816,17 +813,9 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             <ArrowLeft size={20} />
           </button>
           <h1 className="text-lg sm:text-xl font-bold flex-1 truncate">Pedidos de botellas</h1>
-          {/* Importar/descargar son del libro de órdenes; las tandas tienen su propio botón. */}
+          {/* Descargar es del libro de órdenes. */}
           {tab !== "tandas" && tab !== "decants" && (
           <>
-          <button
-            onClick={() => setImportar(true)}
-            className="p-2 rounded-md hover:bg-white/10"
-            title="Importar desde Excel"
-            aria-label="Importar desde Excel"
-          >
-            <Upload size={20} />
-          </button>
           <button
             onClick={descargar}
             disabled={descargando || !libro.length}
@@ -918,8 +907,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
 
             {!libro.length && (
               <div className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
-                Aún no hay órdenes. Toca <b>+</b> para agregar una, o importa tu Excel con el botón{" "}
-                <Upload size={14} className="inline" /> de arriba.
+                Aún no hay órdenes. Toca <b>+ Nueva orden</b> para agregar una.
               </div>
             )}
             {!!libro.length && (
@@ -1069,17 +1057,6 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             // Guía de UPS nueva: consultar de una vez su fecha estimada.
             const o = l?.find((x) => x.id === id);
             if (o && tieneRastreoAuto(o) && !o.rastreo_actualizado) rastrear(o.id, true);
-          }}
-        />
-      )}
-
-      {importar && (
-        <ImportarExcel
-          onCerrar={() => setImportar(false)}
-          onListo={async () => {
-            setImportar(false);
-            setCargando(true);
-            await cargar();
           }}
         />
       )}
@@ -2732,6 +2709,10 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
 }
 
 const KEY_MODO_RESUMEN = "libro-resumen-modo";
+const MESES_RESUMEN = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
 
 function Resumen({ libro }) {
   // "real": lo vendido en cada mes · "excel": lo comprado en cada mes, con la
@@ -2752,19 +2733,38 @@ function Resumen({ libro }) {
     }
   };
   const excel = modo === "excel";
-  // Decants y parciales: cada venta suma completa a la ganancia de su mes.
+  // Ventas de decants y parciales por mes (de su ganancia se resta el costo
+  // de las botellas asignadas a ti).
   const [decants, setDecants] = useState(null);
   useEffect(() => {
     getDecants()
       .then((v) => setDecants(decantsPorMes(v)))
       .catch(() => setDecants(new Map()));
   }, []);
-  const dec = (m) => decants?.get(m.clave) || 0;
   const meses = useMemo(() => (excel ? resumenComoExcel(libro) : resumenPorMes(libro)), [libro, excel]);
   const stock = useMemo(() => resumenStock(libro), [libro]);
-  const anios = [...new Set(meses.map((m) => m.anio))].sort((a, b) => b - a);
+  // Meses con botellas o con ventas de decants (un mes puede tener solo una).
+  const filas = useMemo(() => {
+    const porClave = new Map(meses.map((m) => [m.clave, m]));
+    for (const clave of decants?.keys() || []) {
+      if (porClave.has(clave)) continue;
+      const [anio, mes] = clave.split("-").map(Number);
+      porClave.set(clave, { clave, anio, mes, etiqueta: `${MESES_RESUMEN[mes - 1]} ${anio}`, botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0, gananciaLibres: 0, costoPropio: 0 });
+    }
+    // Decants: venta del mes − costo completo de las botellas que te asignaste
+    // ese mes (pueden quedar ml sin vender; igual se resta todo).
+    return [...porClave.values()]
+      .map((m) => {
+        const ventaDecants = decants?.get(m.clave) || 0;
+        const costoDecants = m.costoPropio || 0;
+        const gananciaDecants = ventaDecants - costoDecants;
+        return { ...m, ventaDecants, costoDecants, gananciaDecants, gananciaTotal: m.ganancia + gananciaDecants };
+      })
+      .sort((x, y) => y.clave.localeCompare(x.clave));
+  }, [meses, decants]);
+  const anios = [...new Set(filas.map((m) => m.anio))].sort((a, b) => b - a);
   const [anio, setAnio] = useState(anios[0] || new Date().getFullYear());
-  const delAnio = meses.filter((m) => m.anio === anio);
+  const delAnio = filas.filter((m) => m.anio === anio);
   const total = delAnio.reduce(
     (t, m) => ({
       botellas: t.botellas + m.botellas,
@@ -2773,27 +2773,49 @@ function Resumen({ libro }) {
       venta: t.venta + m.venta,
       ganancia: t.ganancia + m.ganancia,
       gananciaLibres: t.gananciaLibres + (m.gananciaLibres || 0),
-      decants: t.decants + dec(m),
+      ventaDecants: t.ventaDecants + m.ventaDecants,
+      costoDecants: t.costoDecants + m.costoDecants,
+      gananciaDecants: t.gananciaDecants + m.gananciaDecants,
+      gananciaTotal: t.gananciaTotal + m.gananciaTotal,
     }),
-    { botellas: 0, vendidas: 0, costo: 0, venta: 0, ganancia: 0, gananciaLibres: 0, decants: 0 },
+    {
+      botellas: 0,
+      vendidas: 0,
+      costo: 0,
+      venta: 0,
+      ganancia: 0,
+      gananciaLibres: 0,
+      ventaDecants: 0,
+      costoDecants: 0,
+      gananciaDecants: 0,
+      gananciaTotal: 0,
+    },
   );
   const pct = (g, c) => (c ? `${Math.round((g / c) * 100)}%` : "—");
+  // Con signo menos si es negativo (ej. −$252,391).
+  const $s = (n) => (Math.round(n) < 0 ? `−${$(-n)}` : $(n));
+  const tono = (n) => (Math.round(n) < 0 ? "text-red-600" : "text-green-700");
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <Dato
           titulo={excel ? `Ganancia ${anio} si vendieras todo` : `Ganancia ${anio}`}
-          valor={$(total.ganancia + total.decants)}
-          verde
+          valor={$s(total.gananciaTotal)}
+          verde={total.gananciaTotal >= 0}
+          rojo={total.gananciaTotal < 0}
           nota={[
-            `Botellas ${$(total.ganancia)} · decants y parciales ${$(total.decants)}`,
+            `Botellas ${$s(total.ganancia)} · decants ${$s(total.gananciaDecants)} (venta ${$(total.ventaDecants)} − costo ${$(total.costoDecants)})`,
             excel && total.gananciaLibres ? `${$(total.gananciaLibres)} es de lo que aún no vendes` : "",
           ]
             .filter(Boolean)
             .join(" · ")}
         />
-        <Dato titulo={excel ? `Venta ${anio} si vendieras todo` : `Vendido ${anio}`} valor={$(total.venta)} />
+        <Dato
+          titulo={excel ? `Venta ${anio} si vendieras todo` : `Vendido ${anio}`}
+          valor={$(total.venta + total.ventaDecants)}
+          nota={`Botellas ${$(total.venta)} · decants ${$(total.ventaDecants)}`}
+        />
         <Dato
           titulo="En stock"
           valor={`${stock.botellas} botellas`}
@@ -2838,7 +2860,7 @@ function Resumen({ libro }) {
         ))}
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-xs text-gray-500">
             <tr>
@@ -2857,7 +2879,9 @@ function Resumen({ libro }) {
               <th className="text-right px-2 py-2 hidden sm:table-cell">Costo</th>
               <th className="text-right px-2 py-2 hidden sm:table-cell">Venta</th>
               <th className="text-right px-2 py-2 hidden sm:table-cell">Botellas</th>
-              <th className="text-right px-2 py-2 hidden sm:table-cell">Decants</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Venta decants</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Costo decants</th>
+              <th className="text-right px-2 py-2 hidden sm:table-cell">Ganancia decants</th>
               <th className="text-right px-3 py-2">Ganancia</th>
             </tr>
           </thead>
@@ -2870,19 +2894,30 @@ function Resumen({ libro }) {
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.costo)}</td>
                 <td className="text-right px-2 hidden sm:table-cell">{$(m.venta)}</td>
                 <td className="text-right px-2 hidden sm:table-cell text-gray-700">
-                  {$(m.ganancia)} <span className="text-xs text-gray-400">{pct(m.ganancia, m.costo)}</span>
+                  {$s(m.ganancia)} <span className="text-xs text-gray-400">{pct(m.ganancia, m.costo)}</span>
                   {excel && m.gananciaLibres > 0 && (
                     <span className="block text-[11px] text-gray-400">{$(m.gananciaLibres)} sin vender</span>
                   )}
                 </td>
-                <td className="text-right px-2 hidden sm:table-cell text-gray-700">{dec(m) ? $(dec(m)) : "—"}</td>
-                <td className="text-right px-3 font-semibold text-green-700">
-                  {$(m.ganancia + dec(m))}
+                <td className="text-right px-2 hidden sm:table-cell text-gray-700">{m.ventaDecants ? $(m.ventaDecants) : "—"}</td>
+                <td className="text-right px-2 hidden sm:table-cell text-gray-700">{m.costoDecants ? $(m.costoDecants) : "—"}</td>
+                <td className={`text-right px-2 hidden sm:table-cell ${tono(m.gananciaDecants)}`}>
+                  {m.ventaDecants || m.costoDecants ? $s(m.gananciaDecants) : "—"}
+                </td>
+                <td className={`text-right px-3 font-semibold ${tono(m.gananciaTotal)}`}>
+                  {$s(m.gananciaTotal)}
                   {/* En celular no caben las columnas: el desglose va abajo. */}
-                  <span className="sm:hidden block text-[11px] text-gray-400 font-normal">
-                    botellas {$(m.ganancia)}
-                    {dec(m) ? ` · decants ${$(dec(m))}` : ""}
+                  <span className="sm:hidden block text-[11px] text-gray-500 font-normal">
+                    botellas {$s(m.ganancia)}
                   </span>
+                  {(m.ventaDecants || m.costoDecants) > 0 && (
+                    <span className="sm:hidden block text-[11px] text-gray-500 font-normal">
+                      decants <span className={tono(m.gananciaDecants)}>{$s(m.gananciaDecants)}</span>
+                      <span className="block">
+                        ({$(m.ventaDecants)} − {$(m.costoDecants)})
+                      </span>
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -2892,112 +2927,38 @@ function Resumen({ libro }) {
               <td className="text-right px-2 hidden sm:table-cell">{excel ? total.vendidas : total.botellas}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.costo)}</td>
               <td className="text-right px-2 hidden sm:table-cell">{$(total.venta)}</td>
-              <td className="text-right px-2 hidden sm:table-cell">{$(total.ganancia)}</td>
-              <td className="text-right px-2 hidden sm:table-cell">{$(total.decants)}</td>
-              <td className="text-right px-3 text-green-700">{$(total.ganancia + total.decants)}</td>
+              <td className="text-right px-2 hidden sm:table-cell">
+                {$s(total.ganancia)} <span className="text-xs text-gray-400 font-normal">{pct(total.ganancia, total.costo)}</span>
+              </td>
+              <td className="text-right px-2 hidden sm:table-cell">{$(total.ventaDecants)}</td>
+              <td className="text-right px-2 hidden sm:table-cell">{$(total.costoDecants)}</td>
+              <td className={`text-right px-2 hidden sm:table-cell ${tono(total.gananciaDecants)}`}>{$s(total.gananciaDecants)}</td>
+              <td className={`text-right px-3 ${tono(total.gananciaTotal)}`}>{$s(total.gananciaTotal)}</td>
             </tr>
           </tbody>
         </table>
       </div>
       <p className="text-xs text-gray-500">
         {excel
-          ? "Como tu hoja de Excel: cada botella cuenta en el mes en que la compraste (fecha de la orden) y su ganancia cuenta aunque todavía no la vendas, con el precio de venta que capturaste. Las que no tienen precio de venta no suman. Lo tuyo (Diego) cuenta en $0."
-          : "Cada venta cuenta en el mes en que se vendió: el día que le pusiste cliente a la botella (puedes corregirlo en la orden). Las de stock no suman ganancia hasta que tengan cliente. Compradas = botellas de órdenes de ese mes."}{" "}
-        Decants y parciales suman completos en el mes de su fecha (pestaña Decants y parciales).
+          ? "Como tu hoja de Excel: cada botella cuenta en el mes en que la compraste (fecha de la orden) y su ganancia cuenta aunque todavía no la vendas, con el precio de venta que capturaste. Las que no tienen precio de venta no suman."
+          : "Cada venta cuenta en el mes en que se vendió: el día que le pusiste cliente a la botella (puedes corregirlo en la orden). Las de stock no suman ganancia hasta que tengan cliente."}{" "}
+        Costo, Venta, Botellas y Vendidas son solo botellas vendidas a clientes; Compradas incluye todas. Las botellas
+        asignadas a ti (Diego) son para decants: su costo completo (pesos + importación) va en Costo decants y se
+        resta de la venta de decants y parciales en {excel ? "el mes de su orden" : "el mes en que te la asignaste"}, aunque
+        todavía queden ml sin vender. Por eso la ganancia de decants puede salir negativa en un mes.
       </p>
     </div>
   );
 }
 
-function Dato({ titulo, valor, nota, verde }) {
+function Dato({ titulo, valor, nota, verde, rojo }) {
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-3">
       <p className="text-xs text-gray-500">{titulo}</p>
-      <p className={`text-lg font-bold ${verde ? "text-green-700" : "text-gray-900"}`}>{valor}</p>
+      <p className={`text-lg font-bold ${verde ? "text-green-700" : rojo ? "text-red-600" : "text-gray-900"}`}>{valor}</p>
       {nota && <p className="text-[11px] text-gray-500">{nota}</p>}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-
-function ImportarExcel({ onCerrar, onListo }) {
-  const [leido, setLeido] = useState(null);
-  const [estado, setEstado] = useState("");
-  const [trabajando, setTrabajando] = useState(false);
-
-  const leer = async (archivo) => {
-    if (!archivo) return;
-    setTrabajando(true);
-    setEstado("Leyendo el Excel…");
-    try {
-      const { leerExcel } = await import("../functions/libroExcel");
-      const r = await leerExcel(archivo);
-      const fechas = r.ordenes.map((o) => o.fecha).filter(Boolean).sort();
-      setLeido({ ...r, desde: fechas[0], hasta: fechas[fechas.length - 1] });
-      setEstado("");
-    } catch (e) {
-      setEstado(e.message || "No se pudo leer el archivo.");
-    } finally {
-      setTrabajando(false);
-    }
-  };
-
-  const importar = async () => {
-    setTrabajando(true);
-    setEstado("Importando…");
-    try {
-      await importarLibro(leido.ordenes);
-      await onListo();
-    } catch (e) {
-      console.error(e);
-      setEstado("No se pudo importar. ¿Ya corriste el SQL de libro-botellas.sql en Supabase?");
-      setTrabajando(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center">
-      <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-gray-900">Importar desde Excel</h2>
-          <button onClick={onCerrar} aria-label="Cerrar" className="p-1">
-            <X size={20} />
-          </button>
-        </div>
-        <p className="text-sm text-gray-600">
-          Elige tu archivo de Excel. Se lee la hoja <b>Pedidos Botellas</b>.
-        </p>
-        <input
-          type="file"
-          accept=".xlsx"
-          onChange={(e) => leer(e.target.files?.[0])}
-          disabled={trabajando}
-          className="block w-full text-sm"
-        />
-        {leido && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-gray-800 space-y-1">
-            <p>
-              Encontré <b>{leido.ordenes.length} órdenes</b> con <b>{leido.botellas} botellas</b>, del{" "}
-              {fechaTexto(leido.desde)} al {fechaTexto(leido.hasta)}. <b>{leido.finalizadas}</b> están en verde
-              (pagadas y entregadas) y quedan como finalizadas.
-            </p>
-            <p>
-              Esto <b>reemplaza las órdenes del Excel</b> con lo que trae el archivo. Las órdenes que capturaste solo
-              en la página (y las "por comprar") se conservan, igual que las guías, cajas, fechas de venta y
-              finalizadas.
-            </p>
-          </div>
-        )}
-        {estado && <p className="text-sm text-gray-700">{estado}</p>}
-        <button
-          onClick={importar}
-          disabled={!leido || trabajando}
-          className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-40"
-        >
-          {trabajando && leido ? "Importando…" : "Importar"}
-        </button>
-      </div>
-    </div>
-  );
-}

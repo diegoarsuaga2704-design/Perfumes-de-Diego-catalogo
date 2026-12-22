@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Upload, X, Pencil, Trash2 } from "lucide-react";
+import { Search, X, Pencil, Trash2 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
 import { getContactos } from "../functions/libroBotellas";
@@ -7,8 +7,6 @@ import {
   getDecants,
   guardarDecant,
   borrarDecant,
-  leerDecantsExcel,
-  importarDecants,
 } from "../functions/libroDecants";
 
 // Pestaña "Decants y parciales" de Pedidos de botellas: ventas de decants y
@@ -42,7 +40,6 @@ export default function LibroDecants() {
   const [form, setForm] = useState(nueva);
   const [guardando, setGuardando] = useState(false);
   const [busqueda, setBusqueda] = useState("");
-  const [importar, setImportar] = useState(false);
   const [aviso, setAviso] = useState("");
 
   const cargar = () =>
@@ -110,16 +107,7 @@ export default function LibroDecants() {
   return (
     <div className="space-y-4">
       <form onSubmit={guardar} className="bg-white rounded-xl border border-gray-200 p-3 sm:p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-gray-900">{form.id ? "Editar venta" : "Nueva venta de decants o parcial"}</h2>
-          <button
-            type="button"
-            onClick={() => setImportar(true)}
-            className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-gray-700 border border-gray-300 rounded-md px-2 py-1.5"
-          >
-            <Upload size={14} /> Importar Excel
-          </button>
-        </div>
+        <h2 className="font-semibold text-gray-900">{form.id ? "Editar venta" : "Nueva venta de decants o parcial"}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <label className="block">
             <span className="text-xs font-medium text-gray-600">Fecha</span>
@@ -199,7 +187,7 @@ export default function LibroDecants() {
 
           {!meses.length && (
             <p className="bg-white rounded-xl p-6 text-center text-sm text-gray-600">
-              {ventas.length ? "Nada coincide con la búsqueda." : "Aún no hay ventas. Agrega una arriba o importa tu Excel."}
+              {ventas.length ? "Nada coincide con la búsqueda." : "Aún no hay ventas. Agrega una arriba."}
             </p>
           )}
 
@@ -245,87 +233,6 @@ export default function LibroDecants() {
           })}
         </>
       )}
-
-      {importar && (
-        <ImportarDecants
-          onCerrar={() => setImportar(false)}
-          onListo={async () => {
-            setImportar(false);
-            setCargando(true);
-            await cargar();
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function ImportarDecants({ onCerrar, onListo }) {
-  const [leido, setLeido] = useState(null);
-  const [estado, setEstado] = useState("");
-  const [trabajando, setTrabajando] = useState(false);
-  const total = leido?.reduce((t, v) => t + v.monto, 0) || 0;
-
-  return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center">
-      <div className="bg-white w-full sm:max-w-md rounded-t-xl sm:rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-gray-900">Importar decants y parciales</h2>
-          <button onClick={onCerrar} aria-label="Cerrar" className="p-1">
-            <X size={20} />
-          </button>
-        </div>
-        <p className="text-sm text-gray-600">
-          Elige tu archivo de Excel. Se lee la hoja <b>DecantsParciales</b>.
-        </p>
-        <input
-          type="file"
-          accept=".xlsx"
-          disabled={trabajando}
-          onChange={async (e) => {
-            const archivo = e.target.files?.[0];
-            if (!archivo) return;
-            setTrabajando(true);
-            setEstado("Leyendo el Excel…");
-            try {
-              setLeido(await leerDecantsExcel(archivo));
-              setEstado("");
-            } catch (err) {
-              setEstado(err.message || "No se pudo leer el archivo.");
-            } finally {
-              setTrabajando(false);
-            }
-          }}
-          className="block w-full text-sm"
-        />
-        {leido && (
-          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-gray-800 space-y-1">
-            <p>
-              Encontré <b>{leido.length} ventas</b> por <b>{$(total)}</b>.
-            </p>
-            <p>Reemplaza lo que venía del Excel; lo que agregaste en la página se conserva.</p>
-          </div>
-        )}
-        {estado && <p className="text-sm text-gray-700">{estado}</p>}
-        <button
-          onClick={async () => {
-            setTrabajando(true);
-            setEstado("Importando…");
-            try {
-              await importarDecants(leido);
-              await onListo();
-            } catch (err) {
-              console.error(err);
-              setEstado("No se pudo importar. ¿Ya corriste el SQL de libro-decants.sql?");
-              setTrabajando(false);
-            }
-          }}
-          disabled={!leido || trabajando}
-          className="w-full py-3 rounded-lg bg-[#A47E3B] text-white font-semibold disabled:opacity-40"
-        >
-          Importar
-        </button>
-      </div>
     </div>
   );
 }
