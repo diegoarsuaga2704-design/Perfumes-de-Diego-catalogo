@@ -17,6 +17,7 @@ import {
   Copy,
   ChevronRight,
   User,
+  Undo2,
 } from "lucide-react";
 import { formatPrecio } from "../functions/formatPrecio";
 import { normalizarTexto } from "../functions/normalizarTexto";
@@ -776,6 +777,60 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
     return { proveedores: orden(prov), perfumes: orden(perf), clientes: orden(cli) };
   }, [libro, contactos]);
 
+  // ---- Deshacer (Ctrl+Z o el botón): hasta 20 cambios rápidos de las
+  // tarjetas (Con guía, En Texas, En México, Cliente, Finalizar, "toda la
+  // orden"). Cada paso guarda cómo estaban esas botellas antes del cambio.
+  const historial = useRef([]);
+  const [pasos, setPasos] = useState(0);
+  const MAX_PASOS = 20;
+  const recordar = (ordenId, botellas, cambios) => {
+    const campos = Object.keys(cambios);
+    // Al poner o quitar cliente, Supabase también cambia la fecha de venta.
+    if (campos.includes("cliente")) campos.push("fecha_venta");
+    const antes = botellas.map((b) => ({ id: b.id, valores: Object.fromEntries(campos.map((k) => [k, b[k] ?? null])) }));
+    historial.current = [...historial.current, { ordenId, antes }].slice(-MAX_PASOS);
+    setPasos(historial.current.length);
+  };
+  const aplicarLocal = (ordenId, porId) =>
+    setLibro((l) =>
+      l.map((o) =>
+        o.id !== ordenId ? o : { ...o, botellas: o.botellas.map((b) => (porId.has(b.id) ? { ...b, ...porId.get(b.id) } : b)) },
+      ),
+    );
+  const deshacer = async () => {
+    const paso = historial.current.pop();
+    setPasos(historial.current.length);
+    if (!paso) return;
+    aplicarLocal(paso.ordenId, new Map(paso.antes.map((x) => [x.id, x.valores])));
+    // Botellas con los mismos valores anteriores se guardan juntas.
+    const grupos = new Map();
+    for (const x of paso.antes) {
+      const k = JSON.stringify(x.valores);
+      if (!grupos.has(k)) grupos.set(k, { valores: x.valores, ids: [] });
+      grupos.get(k).ids.push(x.id);
+    }
+    try {
+      for (const g of grupos.values()) await actualizarBotellas(g.ids, g.valores);
+    } catch {
+      alert("No se pudo deshacer. Revisa tu conexión y recarga la página.");
+    }
+  };
+  const deshacerRef = useRef(deshacer);
+  deshacerRef.current = deshacer;
+  useEffect(() => {
+    const alTeclear = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      // Escribiendo en un campo, Ctrl+Z es el del navegador.
+      const tag = e.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+      if (!historial.current.length) return;
+      e.preventDefault();
+      deshacerRef.current();
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, []);
+
   const cambiarBotella = async (ordenId, botellaId, cambios) => {
     const aplicar = (c) =>
       setLibro((l) =>
@@ -787,6 +842,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
     aplicar(cambios);
     try {
       await actualizarBotella(botellaId, cambios);
+      if (antes) recordar(ordenId, [antes], cambios);
     } catch {
       if (antes) aplicar(Object.fromEntries(Object.keys(cambios).map((k) => [k, antes[k]])));
       alert("No se pudo guardar el cambio. Revisa tu conexión.");
@@ -797,7 +853,8 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
   // que no estén finalizadas, de una vez.
   const cambiarTodas = async (ordenId, cambios) => {
     const orden = libro.find((o) => o.id === ordenId);
-    const ids = (orden?.botellas || []).filter((b) => !b.finalizada).map((b) => b.id);
+    const afectadas = (orden?.botellas || []).filter((b) => !b.finalizada);
+    const ids = afectadas.map((b) => b.id);
     if (!ids.length) return;
     const antes = new Map(orden.botellas.map((b) => [b.id, b]));
     const aplicar = (fn) =>
@@ -805,6 +862,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
     aplicar((b) => ({ ...b, ...cambios }));
     try {
       await actualizarBotellas(ids, cambios);
+      recordar(ordenId, afectadas, cambios);
     } catch {
       aplicar((b) => ({ ...b, ...Object.fromEntries(Object.keys(cambios).map((k) => [k, antes.get(b.id)[k]])) }));
       alert("No se pudo guardar el cambio. Revisa tu conexión.");
@@ -1002,6 +1060,18 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
           <ListaCajas cajas={cajas} libro={libro} onNueva={() => setEditandoCaja({})} onAbrir={setEditandoCaja} />
         )}
       </main>
+
+      {/* Deshacer: en celular no hay Ctrl+Z. */}
+      {pasos > 0 && tab === "ordenes" && (
+        <button
+          type="button"
+          onClick={deshacer}
+          title="Deshacer (Ctrl+Z)"
+          className="fixed bottom-5 left-5 z-30 inline-flex items-center gap-1.5 rounded-full bg-[#2C2C2C] text-white text-sm font-semibold px-4 py-2.5 shadow-lg hover:bg-black"
+        >
+          <Undo2 size={16} /> Deshacer ({pasos})
+        </button>
+      )}
 
       {editandoContacto && (
         <EditorContacto
