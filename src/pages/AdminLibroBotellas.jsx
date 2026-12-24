@@ -1796,9 +1796,11 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     } else setAvisoTC("No se pudo obtener el tipo de cambio. Escríbelo tú.");
   };
 
-  // Orden nueva: llena el tipo de cambio del día una sola vez. Después queda fijo.
+  // Sin tipo de cambio (orden nueva, o una que se guardó sin él porque la
+  // consulta falló): se busca el del día de la compra al abrir. Si ya tiene,
+  // se queda fijo.
   useEffect(() => {
-    if (nueva && !orden.por_comprar && !tcPedido.current && !orden.tipo_cambio && orden.fecha) {
+    if (!orden.por_comprar && !tcPedido.current && !orden.tipo_cambio && orden.fecha) {
       tcPedido.current = true;
       buscarTC(orden.fecha);
     }
@@ -1842,15 +1844,24 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
     }
     setGuardando(true);
     try {
+      // Último intento: si sigue sin tipo de cambio, se busca antes de guardar
+      // y se calculan los pesos de las botellas que tienen dólares.
+      let t = aNumero(orden.tipo_cambio);
+      if (!t && !orden.por_comprar && orden.fecha) t = await tipoCambioDelDia(orden.fecha);
       const id = await guardarOrden({
         ...orden,
-        botellas: botellas.map((b) => ({
-          ...b,
-          costo_usd: aNumero(b.costo_usd),
-          costo_mxn: aNumero(b.costo_mxn),
-          importacion: aNumero(b.importacion),
-          venta: aNumero(b.venta),
-        })),
+        tipo_cambio: t || orden.tipo_cambio,
+        botellas: botellas.map((b) => {
+          const usd = aNumero(b.costo_usd);
+          const mxn = aNumero(b.costo_mxn);
+          return {
+            ...b,
+            costo_usd: usd,
+            costo_mxn: mxn === null && t && usd !== null ? redondear2(usd * t) : mxn,
+            importacion: aNumero(b.importacion),
+            venta: aNumero(b.venta),
+          };
+        }),
       });
       await onGuardado(id);
     } catch (e) {
