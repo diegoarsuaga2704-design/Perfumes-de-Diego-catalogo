@@ -314,6 +314,8 @@ const filaBotella = (b, ordenId, posicion) => ({
   en_mexico: !!b.en_mexico,
   // En la bodega de Laredo. Solo se manda si la columna ya existe.
   ...(b.en_texas === undefined ? {} : { en_texas: !!b.en_texas }),
+  // Tamaño en ml (columna de libro-stock.sql): solo si la botella lo trae.
+  ...(b.ml === undefined ? {} : { ml: b.ml === null || b.ml === "" ? null : Number(b.ml) || null }),
   notas: String(b.notas || ""),
   posicion,
   finalizada: !!b.finalizada,
@@ -513,4 +515,36 @@ export async function marcarComprada(orden, { numero, proveedor, fecha, tipoCamb
       costo_mxn: tc && Number(b.costo_usd) ? Math.round(Number(b.costo_usd) * tc * 100) / 100 : b.costo_mxn,
     })),
   });
+}
+
+// ---------- Stock del catálogo (libro_stock_ligas, scripts/sql/libro-stock.sql) ----------
+
+/** Botellas del catálogo (parfums con stock = true) para ligar. */
+export async function getCatalogoBotellas() {
+  const { data, error } = await supabase
+    .from("parfums")
+    .select('id, nombre, casa, concentracion, "mlBotella", disponible, "botellasDisponibles", stock')
+    .eq("stock", true)
+    .order("nombre", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+/** Ligas perfume de Pedidos ↔ producto del catálogo. null si falta el SQL. */
+export async function getLigasStock() {
+  const { data, error } = await supabase.from("libro_stock_ligas").select("*");
+  if (error) return null;
+  return data || [];
+}
+
+export async function crearLigas(ligas) {
+  if (!ligas.length) return [];
+  const { data, error } = await supabase.from("libro_stock_ligas").insert(ligas).select();
+  if (error) throw error;
+  return data;
+}
+
+export async function borrarLiga(id) {
+  const { error } = await supabase.from("libro_stock_ligas").delete().eq("id", id);
+  if (error) throw error;
 }

@@ -42,6 +42,10 @@ import {
   separarVariante,
   marcarComprada,
   claveNombre,
+  getCatalogoBotellas,
+  getLigasStock,
+  crearLigas,
+  borrarLiga,
   borrarBotella,
   costoTotal,
   ganancia,
@@ -334,6 +338,7 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
 
   return (
     <div className="space-y-3">
+      {tipo === "perfume" && <LigarAutomatico contactos={contactos} st={st} />}
       {sugerencias.length > 0 && (
         <div className="bg-white rounded-xl border border-amber-300 p-3">
           <p className="text-sm font-semibold text-gray-900 mb-2">¿Son el mismo?</p>
@@ -460,6 +465,261 @@ function ListaContactos({ tipo, contactos, libro, onAbrir, onUnir }) {
   );
 }
 
+// ---------- Stock del catálogo: perfume de Pedidos ↔ botella del catálogo ----------
+
+function useStockCatalogo() {
+  const [catalogo, setCatalogo] = useState(null);
+  const [ligas, setLigas] = useState(undefined); // undefined cargando, null falta SQL
+  const recargar = async () => {
+    const [c, l] = await Promise.all([getCatalogoBotellas().catch(() => []), getLigasStock()]);
+    setCatalogo(c);
+    setLigas(l);
+  };
+  useEffect(() => {
+    recargar();
+  }, []);
+  return { catalogo, ligas, recargar };
+}
+
+const textoMl = (ml) => (ml === null || ml === undefined || ml === "" ? "Cualquier tamaño" : `${Number(ml)} ml`);
+
+function EstadoCatalogo({ p }) {
+  if (!p) return null;
+  const color =
+    p.disponible === "Disponible"
+      ? "bg-green-100 text-green-800"
+      : p.disponible === "Próximamente"
+        ? "bg-amber-100 text-amber-800"
+        : "bg-gray-100 text-gray-600";
+  return (
+    <span className={`text-[11px] font-semibold rounded px-1.5 py-0.5 ${color}`}>
+      {p.disponible || "—"}
+      {p.disponible === "Disponible" && p.botellasDisponibles ? ` · ${p.botellasDisponibles}` : ""}
+    </span>
+  );
+}
+
+/** Dentro del editor de un perfume: con qué botella del catálogo se liga, por tamaño. */
+function LigasPerfume({ contacto, libro }) {
+  const { catalogo, ligas, recargar } = useStockCatalogo();
+  const [ml, setMl] = useState("");
+  const [buscar, setBuscar] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  const mias = (ligas || []).filter((l) => l.contacto_id === contacto.id);
+  const porId = useMemo(() => new Map((catalogo || []).map((p) => [p.id, p])), [catalogo]);
+  // Tamaños que ya aparecen en sus botellas.
+  const tamanos = useMemo(() => {
+    const nombres = new Set([contacto.nombre]);
+    const s = new Set();
+    for (const o of libro || [])
+      for (const b of o.botellas || []) if (nombres.has(b.perfume) && b.ml) s.add(Number(b.ml));
+    return [...s].sort((a, b) => a - b);
+  }, [libro, contacto.nombre]);
+
+  if (ligas === undefined) return <p className="text-xs text-gray-500">Cargando catálogo…</p>;
+  if (ligas === null)
+    return (
+      <p className="text-xs text-amber-800 bg-amber-50 rounded-md p-2">
+        Para conectar con el catálogo corre scripts/sql/libro-stock.sql en Supabase.
+      </p>
+    );
+
+  const q = normalizarTexto(buscar);
+  const clave = contacto.clave || claveNombre(contacto.nombre);
+  const resultados = (catalogo || [])
+    .filter((p) => (q ? normalizarTexto(`${p.nombre} ${p.casa || ""}`).includes(q) : claveNombre(p.nombre) === clave))
+    .slice(0, 8);
+  const mlLiga = ml === "" ? null : Number(ml);
+  const yaTiene = mias.some((l) => (l.ml === null ? null : Number(l.ml)) === mlLiga);
+
+  const ligar = async (p) => {
+    setOcupado(true);
+    try {
+      await crearLigas([{ contacto_id: contacto.id, ml: mlLiga, parfum_id: p.id }]);
+      setBuscar("");
+      await recargar();
+    } catch (e) {
+      alert(e.message || "No se pudo ligar.");
+    }
+    setOcupado(false);
+  };
+  const quitar = async (l) => {
+    setOcupado(true);
+    try {
+      await borrarLiga(l.id);
+      await recargar();
+    } catch (e) {
+      alert(e.message || "No se pudo quitar.");
+    }
+    setOcupado(false);
+  };
+
+  return (
+    <div>
+      <p className="text-xs font-medium text-gray-600 mb-1">Botella en el catálogo (stock automático)</p>
+      {mias.length > 0 ? (
+        <div className="bg-white rounded-md border border-gray-200 divide-y divide-gray-100 mb-2">
+          {mias.map((l) => {
+            const p = porId.get(l.parfum_id);
+            return (
+              <div key={l.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs text-gray-500">{textoMl(l.ml)}</span>
+                  <span className="block truncate font-medium text-gray-900">
+                    {p ? `${p.nombre}${p.casa ? ` · ${p.casa}` : ""}${p.mlBotella ? ` · ${p.mlBotella} ml` : ""}` : `Producto #${l.parfum_id}`}
+                  </span>
+                </span>
+                <EstadoCatalogo p={p} />
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => quitar(l)}
+                  aria-label="Quitar liga"
+                  className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-50"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-xs text-gray-500 mb-2">Sin ligar: sus botellas no mueven el stock del catálogo.</p>
+      )}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <select value={ml} onChange={(e) => setMl(e.target.value)} className={`${INPUT} sm:w-44 sm:shrink-0`}>
+          <option value="">Cualquier tamaño</option>
+          {[...new Set([...TAMANOS_ML, ...tamanos])]
+            .sort((a, b) => a - b)
+            .map((t) => (
+              <option key={t} value={t}>
+                {t} ml
+              </option>
+            ))}
+        </select>
+        <input
+          value={buscar}
+          onChange={(e) => setBuscar(e.target.value)}
+          placeholder="Busca en el catálogo…"
+          className={INPUT}
+        />
+      </div>
+      {yaTiene ? (
+        <p className="text-xs text-gray-500 mt-1">Ese tamaño ya está ligado. Quítalo arriba para cambiarlo.</p>
+      ) : (
+        resultados.length > 0 && (
+          <div className="mt-2 bg-white rounded-md border border-gray-200 divide-y divide-gray-100">
+            {resultados.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={ocupado}
+                onClick={() => ligar(p)}
+                className="w-full text-left flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
+              >
+                <span className="flex-1 min-w-0 truncate">
+                  {p.nombre}
+                  <span className="text-gray-500">
+                    {p.casa ? ` · ${p.casa}` : ""}
+                    {p.mlBotella ? ` · ${p.mlBotella} ml` : ""}
+                  </span>
+                </span>
+                <EstadoCatalogo p={p} />
+                <span className="text-xs font-semibold text-[#A47E3B]">Ligar</span>
+              </button>
+            ))}
+          </div>
+        )
+      )}
+      <p className="text-[11px] text-gray-500 mt-1">
+        Al ligar, el catálogo queda así: alguna libre en México → Disponible (con cuántas); solo en camino → Próximamente;
+        ninguna libre → Agotado. Las botellas sin tamaño usan la liga "Cualquier tamaño".
+      </p>
+    </div>
+  );
+}
+
+/** Lista de Perfumes: liga de un jalón los que se llaman igual que en el catálogo. */
+function LigarAutomatico({ contactos, st }) {
+  const { catalogo, ligas, recargar } = useStockCatalogo();
+  const [ocupado, setOcupado] = useState(false);
+  const [abierto, setAbierto] = useState(false);
+  const pares = useMemo(() => {
+    if (!catalogo || !ligas) return [];
+    const ligados = new Set(ligas.map((l) => l.contacto_id));
+    const porClave = new Map();
+    for (const p of catalogo) {
+      const k = claveNombre(p.nombre);
+      porClave.set(k, [...(porClave.get(k) || []), p]);
+    }
+    const r = [];
+    for (const c of contactos) {
+      if (c.tipo !== "perfume" || ligados.has(c.id)) continue;
+      const m = porClave.get(c.clave || claveNombre(c.nombre)) || [];
+      if (m.length === 1) r.push({ c, p: m[0] });
+    }
+    return r;
+  }, [catalogo, ligas, contactos]);
+  const sinLigar = ligas ? contactos.filter((c) => c.tipo === "perfume" && !ligas.some((l) => l.contacto_id === c.id) && (st.get(c.id)?.botellas || 0) > 0).length : 0;
+
+  if (ligas === undefined) return null;
+  if (ligas === null)
+    return (
+      <p className="bg-white rounded-xl border border-amber-300 p-3 text-sm text-gray-700">
+        Para conectar los perfumes con el stock del catálogo corre scripts/sql/libro-stock.sql en Supabase.
+      </p>
+    );
+  if (!pares.length) return null;
+
+  return (
+    <div className="bg-white rounded-xl border border-amber-300 p-3">
+      <p className="text-sm font-semibold text-gray-900">
+        {pares.length} perfume{pares.length === 1 ? "" : "s"} se llama{pares.length === 1 ? "" : "n"} igual que en el catálogo
+      </p>
+      <p className="text-xs text-gray-500">
+        {sinLigar} con botellas siguen sin ligar. Al ligarlos, su estado en el catálogo se calcula con tus botellas libres.
+      </p>
+      <div className="flex gap-2 mt-2">
+        <button type="button" onClick={() => setAbierto((a) => !a)} className="px-3 py-1.5 rounded-md border border-gray-300 text-xs text-gray-700">
+          {abierto ? "Ocultar" : "Ver cuáles"}
+        </button>
+        <button
+          type="button"
+          disabled={ocupado}
+          onClick={async () => {
+            if (!window.confirm(`¿Ligar ${pares.length} perfumes con su botella del catálogo? Su estado (Disponible, Próximamente, Agotado) se actualizará con tus botellas libres.`)) return;
+            setOcupado(true);
+            try {
+              await crearLigas(pares.map(({ c, p }) => ({ contacto_id: c.id, ml: null, parfum_id: p.id })));
+              await recargar();
+            } catch (e) {
+              alert(e.message || "No se pudo ligar.");
+            }
+            setOcupado(false);
+          }}
+          className="px-3 py-1.5 rounded-md bg-[#A47E3B] text-white text-xs font-semibold disabled:opacity-50"
+        >
+          {ocupado ? "Ligando…" : `Ligar los ${pares.length}`}
+        </button>
+      </div>
+      {abierto && (
+        <div className="mt-2 max-h-64 overflow-y-auto divide-y divide-gray-100 text-sm">
+          {pares.map(({ c, p }) => (
+            <div key={c.id} className="flex items-center gap-2 py-1.5">
+              <span className="flex-1 min-w-0 truncate">
+                {c.nombre} <span className="text-gray-400">→</span> {p.nombre}
+                <span className="text-gray-500">{p.casa ? ` · ${p.casa}` : ""}</span>
+              </span>
+              <EstadoCatalogo p={p} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio }) {
   const proveedor = contacto.tipo === "proveedor";
   const [nombre, setNombre] = useState(contacto.nombre);
@@ -524,6 +784,7 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
           <button type="button" onClick={() => onVer(contacto.nombre)} className="text-sm text-[#A47E3B] font-semibold underline">
             Ver sus {proveedor ? "órdenes" : contacto.tipo === "perfume" ? "órdenes" : "botellas"}
           </button>
+          {contacto.tipo === "perfume" && <LigasPerfume contacto={contacto} libro={libro} />}
 
           <Campo etiqueta="Nombre oficial">
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} className={INPUT} />
@@ -1298,6 +1559,7 @@ function BotellaFila({ b, resaltarStock, todasFinalizadas, onCambiarBotella, onA
         <div className="min-w-0">
           <p className="text-sm font-medium text-gray-900 flex items-center gap-0.5">
             <span className="underline decoration-black/20 underline-offset-2">{b.perfume}</span>
+            {b.ml ? <span className="ml-1 text-xs font-normal text-gray-500">{Number(b.ml)} ml</span> : null}
             <ChevronRight size={15} className="shrink-0 text-[#A47E3B]" />
           </p>
           {/* Cliente bien visible: es lo que más se busca con la vista. */}
@@ -1720,6 +1982,62 @@ const botellaVacia = () => ({
 });
 
 const redondear2 = (n) => Math.round(n * 100) / 100;
+
+const TAMANOS_ML = [30, 50, 75, 100, 125];
+
+/** Tamaño de la botella: 30, 50, 75, 100, 125 ml u otra medida. */
+function SelectorTamano({ value, onChange }) {
+  const v = value === "" || value === null || value === undefined ? null : Number(value);
+  const [otra, setOtra] = useState(v !== null && !TAMANOS_ML.includes(v));
+  return (
+    <div className="col-span-2">
+      <span className="text-sm font-medium text-gray-700">Tamaño</span>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        {TAMANOS_ML.map((ml) => (
+          <button
+            key={ml}
+            type="button"
+            onClick={() => {
+              setOtra(false);
+              onChange(v === ml ? null : ml);
+            }}
+            className={`px-2.5 py-1.5 rounded-md border text-sm ${
+              v === ml && !otra ? "bg-[#A47E3B] border-[#A47E3B] text-white font-semibold" : "bg-white border-gray-300 text-gray-700"
+            }`}
+          >
+            {ml} ml
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            setOtra(true);
+            if (TAMANOS_ML.includes(v)) onChange(null);
+          }}
+          className={`px-2.5 py-1.5 rounded-md border text-sm ${
+            otra ? "bg-[#A47E3B] border-[#A47E3B] text-white font-semibold" : "bg-white border-gray-300 text-gray-700"
+          }`}
+        >
+          Otra
+        </button>
+        {otra && (
+          <input
+            inputMode="decimal"
+            autoFocus
+            value={v ?? ""}
+            onChange={(e) => {
+              const t = e.target.value.replace(/[^\d.]/g, "");
+              onChange(t === "" ? null : Number(t));
+            }}
+            placeholder="ml"
+            aria-label="Otro tamaño en ml"
+            className="w-20 border border-gray-300 rounded-md px-2 py-1.5 text-base sm:text-sm"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Campo({ etiqueta, children, className = "" }) {
   return (
@@ -2179,6 +2497,7 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
                           className={INPUT}
                         />
                       </Campo>
+                      <SelectorTamano value={b.ml} onChange={(ml) => cambiarB(b.clave, { ml })} />
                       <Campo etiqueta="Cliente (vacío = stock)" className="col-span-2">
                         <input
                           list="libro-clientes"
@@ -2733,6 +3052,7 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
                   className={INPUT}
                 />
               </Campo>
+              <SelectorTamano value={b.ml} onChange={(ml) => cambiar({ ml })} />
               <Campo etiqueta="Cliente (vacío = stock)" className="col-span-2">
                 <input
                   list="libro-clientes"
