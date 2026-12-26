@@ -384,7 +384,6 @@ function DetalleTanda({ tanda, q = "", onCambiarLugar, onRecargar }) {
             <b>{deEstaSemana.map((l) => l.cliente).join(", ")}</b>
           </p>
         )}
-        {tanda.notas && <p className="mt-2 text-xs text-gray-600">{tanda.notas}</p>}
       </div>
 
       {lugares.map((l, i) => (
@@ -572,9 +571,6 @@ function EditorTanda({ inicial, siguiente, onCerrar, onGuardada, onBorrada }) {
               <input inputMode="numeric" value={lugaresNuevos} onChange={(e) => setLugaresNuevos(e.target.value)} className={INPUT} />
             </Campo>
           )}
-          <Campo etiqueta="Notas" className="col-span-2">
-            <input value={t.notas} onChange={(e) => setT({ ...t, notas: e.target.value })} className={INPUT} />
-          </Campo>
         </div>
         <button
           onClick={guardar}
@@ -693,9 +689,6 @@ function EditorLugar({ tanda, inicial, onCerrar, onGuardado }) {
                 <option key={n} value={n} />
               ))}
             </datalist>
-          </Campo>
-          <Campo etiqueta="Notas" className="col-span-2">
-            <input value={l.notas || ""} onChange={(e) => setL({ ...l, notas: e.target.value })} className={INPUT} />
           </Campo>
         </div>
         {Number(l.pago) > 0 && (

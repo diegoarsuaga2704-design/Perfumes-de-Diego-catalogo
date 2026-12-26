@@ -138,10 +138,6 @@ export default function LibroDecants() {
               ))}
             </datalist>
           </label>
-          <label className="block col-span-2 sm:col-span-4">
-            <span className="text-xs font-medium text-gray-600">Notas</span>
-            <input value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} className={INPUT} />
-          </label>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -208,7 +204,6 @@ export default function LibroDecants() {
                       <span className="w-14 shrink-0 text-xs text-gray-500">{fechaCorta(v.fecha)}</span>
                       <span className="flex-1 min-w-0">
                         <span className="block font-medium text-gray-900 truncate">{v.cliente || "—"}</span>
-                        {v.notas && <span className="block text-xs text-gray-500 truncate">{v.notas}</span>}
                       </span>
                       <span className="font-semibold text-gray-900 shrink-0">{$(v.monto)}</span>
                       <button

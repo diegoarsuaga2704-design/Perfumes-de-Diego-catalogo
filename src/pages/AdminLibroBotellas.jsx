@@ -723,7 +723,7 @@ function LigarAutomatico({ contactos, st }) {
 function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio }) {
   const proveedor = contacto.tipo === "proveedor";
   const [nombre, setNombre] = useState(contacto.nombre);
-  const [notas, setNotas] = useState(contacto.notas || "");
+  const notas = contacto.notas || "";
   const [buscar, setBuscar] = useState("");
   const [unir, setUnir] = useState(() => new Set());
   const [guardando, setGuardando] = useState(false);
@@ -859,9 +859,6 @@ function EditorContacto({ contacto, contactos, libro, onCerrar, onVer, onCambio 
             )}
           </div>
 
-          <Campo etiqueta="Notas">
-            <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={3} className={INPUT} />
-          </Campo>
         </div>
         <div className="border-t bg-white px-4 py-3 sm:rounded-b-xl">
           <button
@@ -2621,14 +2618,6 @@ function EditorOrden({ inicial, onCerrar, onGuardado }) {
 
           </section>
 
-          <Campo etiqueta="Notas">
-            <textarea
-              value={orden.notas}
-              onChange={(e) => setOrden({ ...orden, notas: e.target.value })}
-              rows={2}
-              className={INPUT}
-            />
-          </Campo>
 
           {!nueva && (
             <div className="pt-2">
@@ -2709,7 +2698,6 @@ function ListaCajas({ cajas, libro, onNueva, onAbrir }) {
                 <p className="font-semibold text-gray-900 flex items-center gap-1.5">
                   <Package size={16} className="text-[#A47E3B]" /> Caja del {fechaTexto(c.fecha)}
                 </p>
-                {c.notas && <p className="text-xs text-gray-600 truncate">{c.notas}</p>}
               </div>
               <div className="text-right shrink-0">
                 <p className="font-bold text-gray-900">{$(c.costo)}</p>
@@ -2731,7 +2719,7 @@ function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
   const nueva = !inicial.id;
   const [fecha, setFecha] = useState(inicial.fecha || hoyISO());
   const [costo, setCosto] = useState(inicial.costo ?? "");
-  const [notas, setNotas] = useState(inicial.notas || "");
+  const notas = inicial.notas || "";
   const [sel, setSel] = useState(() => {
     const s = new Set();
     if (inicial.id) for (const o of libro) for (const b of o.botellas) if (b.caja_id === inicial.id) s.add(b.id);
@@ -2824,9 +2812,6 @@ function EditorCaja({ inicial, libro, onCerrar, onGuardado }) {
                 placeholder="Ej. 3000"
                 className={INPUT}
               />
-            </Campo>
-            <Campo etiqueta="Notas (guía del casillero, etc.)" className="col-span-2">
-              <input value={notas} onChange={(e) => setNotas(e.target.value)} className={INPUT} />
             </Campo>
           </div>
 
@@ -3120,9 +3105,6 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
                   </select>
                 </Campo>
               )}
-              <Campo etiqueta="Notas" className="col-span-2">
-                <textarea value={b.notas} onChange={(e) => cambiar({ notas: e.target.value })} rows={2} className={INPUT} />
-              </Campo>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Interruptor activo={b.abierto} etiqueta="Con guía" onClick={() => cambiar({ abierto: !b.abierto })} />
@@ -3144,7 +3126,6 @@ function EditorBotella({ orden, botella, caja, cajaN, onCerrar, onAbrirOrden, on
             <p className="text-xs text-gray-600 bg-white border border-gray-200 rounded-md px-3 py-2 flex items-center gap-1.5">
               <Package size={14} className="text-[#A47E3B]" />
               Llegó en la caja del {fechaTexto(caja.fecha)}: {$(caja.costo)} entre {cajaN} perfumes
-              {caja.notas ? ` · ${caja.notas}` : ""}
             </p>
           )}
           <GuiasLinks orden={orden} solo={guiasDeBotella(orden, b)} />
