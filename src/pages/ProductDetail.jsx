@@ -26,6 +26,7 @@ import RecentlyViewed from "../ui/RecentlyViewed";
 import TestimoniosSeccion from "../ui/TestimoniosSeccion";
 import { useCart } from "../context/CartContext";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
+import { sePuedeComprar, esPreventa } from "../functions/sePuedeComprar";
 import CustomSelect from "../ui/CustomSelect";
 import SEO from "../ui/SEO";
 import { filaPrincipal, reemplazoPorNombre } from "../seo/principal";
@@ -294,13 +295,15 @@ export default function ProductDetail() {
 
   const botellaSel =
     seleccion?.tipo === "botella"
-      ? botellasFilas.find((b) => b.id === seleccion.id && b.disponible === "Disponible") || null
+      ? botellasFilas.find((b) => b.id === seleccion.id && sePuedeComprar(b)) || null
       : null;
   const esBotellaCompleta = Boolean(botellaSel);
   const esDecant = seleccion?.tipo === "decant" && decantDisponible;
   const mililitros = esDecant ? seleccion.ml : null;
   const activo = botellaSel || (esDecant ? decantFila : null);
   const estaDisponible = filas.some((f) => f.disponible === "Disponible");
+  // Hay algo que se puede pagar ya (disponible, o botella en preventa).
+  const hayComprable = filas.some((f) => sePuedeComprar(f));
   const puedeAgregar = Boolean(activo);
 
   // Estado del perfume en conjunto (para el badge): disponible si alguna
@@ -317,7 +320,7 @@ export default function ProductDetail() {
       ? [calcularPrecioDecant(decantFila, opcionesMl[0].value)]
       : []),
     ...botellasFilas
-      .filter((b) => b.disponible === "Disponible")
+      .filter((b) => sePuedeComprar(b))
       .map((b) => Number(b.precio) || 0),
   ].filter((n) => n > 0);
   const precioDesde = preciosDesde.length ? Math.min(...preciosDesde) : null;
@@ -351,6 +354,7 @@ export default function ProductDetail() {
       mililitros: esDecant ? mililitros : null,
       cantidad: esBotellaCompleta ? botellas : null,
       estado_botella: esBotellaCompleta ? activo.estado_botella || null : null,
+      proximamente: esBotellaCompleta && activo.disponible === "Próximamente",
     };
 
     addToCart(product);
@@ -439,7 +443,7 @@ export default function ProductDetail() {
           <div className="flex-1 flex flex-col justify-between">
             <div>
               {/* El estado se muestra hasta tener las dos versiones (decant y botella). */}
-              {comprasListas && <BadgesEstatus parfum={{ ...parfum, disponible: estadoGrupo }} />}
+              {comprasListas && <BadgesEstatus parfum={{ ...parfum, disponible: estadoGrupo, preventa: botellasFilas.some(esPreventa) }} />}
               <h1 className="text-2xl font-semibold mb-2">{parfum.nombre}</h1>
 
               <p className="text-gray-500 text-sm italic">
@@ -504,7 +508,7 @@ export default function ProductDetail() {
                 <div className="flex flex-wrap gap-2">
                   {botellasFilas.map((b) => {
                     const titulo = `${b.nombre}${b.mlBotella ? ` ${b.mlBotella} ml` : ""}`;
-                    if (b.disponible !== "Disponible") {
+                    if (!sePuedeComprar(b)) {
                       return (
                         <ChipCotizar
                           key={b.id}
@@ -515,6 +519,7 @@ export default function ProductDetail() {
                       );
                     }
                     const extra = [
+                      esPreventa(b) ? "Preventa" : null,
                       b.linea_tester,
                       b.estado_botella,
                       b.tiene_caja == null ? null : b.tiene_caja ? "Con caja" : "Sin caja",
@@ -602,7 +607,7 @@ export default function ProductDetail() {
               )}
 
               {/* BOTÓN añadir — abajo del selector (escritorio) */}
-              {estaDisponible && (
+              {hayComprable && (
                 <div
                   ref={addBlockRef}
                   className="mt-4 hidden sm:flex sm:flex-col gap-2 items-start"
@@ -646,7 +651,7 @@ export default function ProductDetail() {
               )}
 
               {/* FORMULARIO AVÍSAME (si no está Disponible) */}
-              {!estaDisponible && (
+              {!hayComprable && (
                 <div className="mt-4">
                   <AvisameFormulario parfum={parfum} />
                 </div>
@@ -733,7 +738,7 @@ export default function ProductDetail() {
       <div ref={finRef} aria-hidden="true" className="h-px w-full" />
 
       {/* Sticky CTA solo en mobile cuando el perfume está disponible */}
-      {comprasListas && estaDisponible && !finVisible && (
+      {comprasListas && hayComprable && !finVisible && (
         <>
           {/* Spacer para que el sticky no tape el contenido */}
           <div className="sm:hidden h-20" aria-hidden="true" />
@@ -789,7 +794,7 @@ export default function ProductDetail() {
       )}
 
       {/* #7 — Botón flotante en escritorio cuando el principal se va de vista */}
-      {comprasListas && estaDisponible && mostrarFloating && !finVisible && (
+      {comprasListas && hayComprable && mostrarFloating && !finVisible && (
         <div className="hidden sm:flex fixed bottom-6 left-1/2 -translate-x-1/2 z-30 items-center gap-4 bg-white border border-gray-200 shadow-[0_8px_30px_rgba(0,0,0,0.18)] rounded-full pl-6 pr-2 py-2">
           <div className="text-sm font-semibold text-gray-800 whitespace-nowrap">
             {!activo ? (

@@ -134,6 +134,7 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
         cantidad: item.tipoVenta === "botella" ? item.cantidad : null,
         mlBotella: item.mlBotella || null,
         estado_botella: item.estado_botella || null,
+        proximamente: item.tipoVenta === "botella" ? Boolean(item.proximamente) : undefined,
         precioUnitario: item.precioUnitario,
         subtotal:
           item.tipoVenta === "botella"
@@ -177,7 +178,7 @@ function Checkout({ totalCartPrice = 0, postalCode = "", costoEnvio = 0 }) {
         if (item.tipoVenta === "botella") {
           const precioTotalItem =
             Number(item.precioUnitario) * Number(item.cantidad);
-          return `${nombre} x${item.cantidad} ($${formatPrecio(precioTotalItem)})`;
+          return `${nombre} x${item.cantidad} ($${formatPrecio(precioTotalItem)})${item.proximamente ? " · Preventa (viene en camino)" : ""}`;
         }
 
         if (item.tipoVenta === "decant") {

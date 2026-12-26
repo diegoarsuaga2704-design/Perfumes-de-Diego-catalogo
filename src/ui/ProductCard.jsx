@@ -7,7 +7,7 @@ import { getBadgeEstatus } from "../functions/getBadgeEstatus";
 import { formatPrecio } from "../functions/formatPrecio";
 import { imagenThumb } from "../functions/imagenThumb";
 import { formatNotasTexto } from "../functions/formatNotas";
-import { estadoGrupo, esMismoPerfume } from "../functions/mismoPerfume";
+import { estadoGrupo, esMismoPerfume, hayPreventa } from "../functions/mismoPerfume";
 import { useParfums } from "../context/ParfumsContext";
 
 function ProductCard({ parfum }) {
@@ -19,7 +19,11 @@ function ProductCard({ parfum }) {
   // Un solo badge, misma lógica que ProductDetail (fuente única). La
   // disponibilidad es la del perfume en conjunto: si hay decant pero no
   // botella (o al revés), sale disponible.
-  const badge = getBadgeEstatus({ ...parfum, disponible: estadoGrupo(parfum, catalogo) });
+  const badge = getBadgeEstatus({
+    ...parfum,
+    disponible: estadoGrupo(parfum, catalogo),
+    preventa: hayPreventa(parfum, catalogo),
+  });
 
   // Video de TikTok: el de esta versión o el de la otra (decant ↔ botella).
   const tiktokLink =

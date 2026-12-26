@@ -12,6 +12,8 @@ export function getBadgeEstatus(parfum) {
     return { texto: "AGOTADO", color: "bg-red-600" };
   }
   if (parfum.disponible === "Próximamente") {
+    // Botella en camino que ya se puede pagar: se anuncia como preventa.
+    if (parfum.preventa) return { texto: "PREVENTA", color: "bg-sky-600" };
     return { texto: "PRÓXIMAMENTE", color: "bg-sky-600" };
   }
   if (parfum.disponible_desde) {

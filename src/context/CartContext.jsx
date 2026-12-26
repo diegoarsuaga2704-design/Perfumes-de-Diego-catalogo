@@ -5,6 +5,7 @@ import { track } from "@vercel/analytics";
 import { getCupon } from "../functions/cuponBienvenida";
 import { aplicaCupon } from "../functions/aplicaCupon";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
+import { sePuedeComprar, esPreventa } from "../functions/sePuedeComprar";
 import {
   calcularPrecioDecantCarrito,
 } from "../functions/pricingDecant";
@@ -59,7 +60,7 @@ export function CartProvider({ children }) {
 
       const { data, error } = await supabase
         .from("parfums")
-        .select("id, precio, disponible")
+        .select("id, precio, disponible, stock")
         .in("id", ids);
 
       if (error || !data || cancelado) return;
@@ -73,13 +74,18 @@ export function CartProvider({ children }) {
         const fresco = frescosPorId.get(item.id);
 
         // Producto borrado o ya no disponible → fuera.
-        if (!fresco || fresco.disponible !== "Disponible") {
+        if (!fresco || !sePuedeComprar(fresco)) {
           huboEliminados = true;
           huboCambios = true;
           continue;
         }
 
         const nuevo = { ...item };
+        const prox = esPreventa(fresco);
+        if (item.tipoVenta === "botella" && Boolean(item.proximamente) !== prox) {
+          nuevo.proximamente = prox;
+          huboCambios = true;
+        }
 
         if (Number(fresco.precio) !== Number(item.precioUnitario)) {
           nuevo.precioUnitario = fresco.precio;
