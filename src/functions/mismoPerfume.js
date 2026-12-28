@@ -57,11 +57,11 @@ export function estadoGrupo(parfum, todos = []) {
   return mejor.disponible;
 }
 
-/** ¿Alguna versión del perfume (decant o botella) está en Preventa? */
+/** ¿Alguna botella del perfume está en Preventa? */
 export function hayPreventa(parfum, todos = []) {
   if (!parfum) return false;
   const versiones = [parfum, ...todos.filter((p) => esMismoPerfume(parfum, p))];
-  return versiones.some((p) => p.disponible === "Preventa");
+  return versiones.some((p) => p.stock === true && p.disponible === "Preventa");
 }
 
 /**

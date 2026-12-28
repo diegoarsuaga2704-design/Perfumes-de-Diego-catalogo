@@ -395,7 +395,9 @@ export default function AdminPerfumesList() {
                         >
                           <option value="Disponible">Disponible</option>
                           <option value="Agotado">Agotado</option>
-                          <option value="Preventa">Preventa</option>
+                          {(p.stock === true || p.disponible === "Preventa") && (
+                            <option value="Preventa">Preventa</option>
+                          )}
                           <option value="Próximamente">Próximamente</option>
                         </select>
                       </td>
@@ -487,7 +489,9 @@ export default function AdminPerfumesList() {
                       >
                         <option value="Disponible">Disponible</option>
                         <option value="Agotado">Agotado</option>
-                        <option value="Preventa">Preventa</option>
+                        {(p.stock === true || p.disponible === "Preventa") && (
+                          <option value="Preventa">Preventa</option>
+                        )}
                           <option value="Próximamente">Próximamente</option>
                       </select>
                       <span className="text-xs text-gray-700 font-medium">

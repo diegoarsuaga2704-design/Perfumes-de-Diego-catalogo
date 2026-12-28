@@ -24,6 +24,7 @@ function ProductCard({ parfum }) {
   const versiones = [parfum, ...catalogo.filter((p) => esMismoPerfume(parfum, p))];
   const preventa = versiones.some(
     (p) =>
+      p.stock === true &&
       p.disponible === "Preventa" &&
       !versiones.some((q) => q.stock === p.stock && q.disponible === "Disponible"),
   );

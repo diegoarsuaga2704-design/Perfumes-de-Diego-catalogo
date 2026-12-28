@@ -257,7 +257,10 @@ export default function AdminPerfumeEdit() {
                   className={inputClass}
                 >
                   <option value="">— Selecciona —</option>
-                  {OPCIONES_DISPONIBLE.map((opt) => (
+                  {OPCIONES_DISPONIBLE.filter(
+                    // Preventa es solo para botellas completas.
+                    (opt) => opt !== "Preventa" || form.stock === true || form.disponible === "Preventa",
+                  ).map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>

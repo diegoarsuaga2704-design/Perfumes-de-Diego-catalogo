@@ -1,7 +1,7 @@
 -- Estado "Preventa" en parfums.disponible.
 --
 --   Disponible    lo tengo, se paga ya
---   Preventa      ya lo compré y viene en camino, se paga ya (decant o botella)
+--   Preventa      botella completa ya comprada y en camino, se paga ya (decants no)
 --   Próximamente  lo quiero traer pero no lo he comprado: solo "Avísame"
 --   Agotado
 --
