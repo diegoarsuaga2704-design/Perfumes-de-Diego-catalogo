@@ -19,11 +19,15 @@ function ProductCard({ parfum }) {
   // Un solo badge, misma lógica que ProductDetail (fuente única). La
   // disponibilidad es la del perfume en conjunto: si hay decant pero no
   // botella (o al revés), sale disponible.
-  const badge = getBadgeEstatus({
-    ...parfum,
-    disponible: estadoGrupo(parfum, catalogo),
-    preventa: hayPreventa(parfum, catalogo),
-  });
+  // Preventa: la botella viene en camino y ya se puede pagar. Se anuncia
+  // aunque el decant esté disponible, salvo que haya otra botella disponible.
+  const versiones = [parfum, ...catalogo.filter((p) => esMismoPerfume(parfum, p))];
+  const preventa =
+    hayPreventa(parfum, catalogo) &&
+    !versiones.some((p) => p.stock === true && p.disponible === "Disponible");
+  const badge = preventa
+    ? { texto: "PREVENTA", color: "bg-sky-600" }
+    : getBadgeEstatus({ ...parfum, disponible: estadoGrupo(parfum, catalogo) });
 
   // Video de TikTok: el de esta versión o el de la otra (decant ↔ botella).
   const tiktokLink =

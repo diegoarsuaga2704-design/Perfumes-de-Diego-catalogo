@@ -443,7 +443,14 @@ export default function ProductDetail() {
           <div className="flex-1 flex flex-col justify-between">
             <div>
               {/* El estado se muestra hasta tener las dos versiones (decant y botella). */}
-              {comprasListas && <BadgesEstatus parfum={{ ...parfum, disponible: estadoGrupo, preventa: botellasFilas.some(esPreventa) }} />}
+              {comprasListas && <BadgesEstatus
+                  parfum={
+                    // Igual que la tarjeta: botella en preventa se anuncia aunque el decant esté disponible.
+                    botellasFilas.some(esPreventa) && !botellasFilas.some((x) => x.disponible === "Disponible")
+                      ? { ...parfum, disponible: "Próximamente", preventa: true }
+                      : { ...parfum, disponible: estadoGrupo }
+                  }
+                />}
               <h1 className="text-2xl font-semibold mb-2">{parfum.nombre}</h1>
 
               <p className="text-gray-500 text-sm italic">
