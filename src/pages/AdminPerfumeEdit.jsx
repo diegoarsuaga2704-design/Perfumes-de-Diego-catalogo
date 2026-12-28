@@ -22,7 +22,7 @@ const OPCIONES_CONCENTRACION = [
   "Parfum",
   "Pure Parfum",
 ];
-const OPCIONES_DISPONIBLE = ["Disponible", "Agotado", "Próximamente"];
+const OPCIONES_DISPONIBLE = ["Disponible", "Preventa", "Próximamente", "Agotado"];
 
 const OPCIONES_LINEA_TESTER = ["Línea", "Tester"];
 

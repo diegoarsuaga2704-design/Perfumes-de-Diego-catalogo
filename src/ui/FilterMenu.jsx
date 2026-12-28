@@ -82,7 +82,7 @@ export default function FilterMenu({
         openMenu={openMenu}
         array={ocasionesUnicas}
         onSelectItem={handleSelectOcasion}
-        prioridad={{ Disponible: 1, Próximamente: 2, Agotado: 3 }}
+        prioridad={{ Disponible: 1, Preventa: 2, Próximamente: 3, Agotado: 4 }}
       />
 
       <MenuDesplegado

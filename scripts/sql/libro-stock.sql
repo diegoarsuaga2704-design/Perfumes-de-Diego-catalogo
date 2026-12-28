@@ -5,11 +5,12 @@
 --    vez con su botella del catálogo (parfums con stock = true), por tamaño.
 --    ml vacío en la liga = cualquier tamaño.
 -- 3) Desde ahí el catálogo se actualiza solo, con las botellas LIBRES (sin
---    cliente, no finalizadas, de órdenes ya compradas):
---      alguna en México          → Disponible, "botellasDisponibles" = cuántas
---      solo en camino o Texas    → Próximamente
---      ninguna                   → Agotado
--- Se puede correr varias veces. Requiere libro-botellas.sql.
+--    cliente, no finalizadas):
+--      alguna en México                      → Disponible, "botellasDisponibles" = cuántas
+--      compradas, en camino o en Texas       → Preventa (se puede pagar)
+--      solo en órdenes "Por comprar"         → Próximamente (solo Avísame)
+--      ninguna                               → Agotado
+-- Se puede correr varias veces. Requiere libro-botellas.sql y preventa.sql.
 
 alter table public.libro_botellas add column if not exists ml numeric;
 
@@ -59,6 +60,7 @@ as $$
 declare
   en_mexico int;
   en_camino int;
+  pendientes int;
   cant int;
   nuevo text;
 begin
@@ -66,14 +68,19 @@ begin
   if not exists (select 1 from libro_stock_ligas where parfum_id = p_parfum) then
     return; -- ya no está ligado: se deja como esté
   end if;
-  select count(*) filter (where b.en_mexico), count(*) filter (where not b.en_mexico)
-    into en_mexico, en_camino
+  select count(*) filter (where not o.por_comprar and b.en_mexico),
+         count(*) filter (where not o.por_comprar and not b.en_mexico),
+         count(*) filter (where o.por_comprar)
+    into en_mexico, en_camino, pendientes
     from libro_botellas b
     join libro_ordenes o on o.id = b.orden_id
-   where btrim(b.cliente) = '' and not b.finalizada and not o.por_comprar
+   where btrim(b.cliente) = '' and not b.finalizada
      and libro_parfum_de(b.perfume, b.ml) = p_parfum;
 
-  nuevo := case when en_mexico > 0 then 'Disponible' when en_camino > 0 then 'Próximamente' else 'Agotado' end;
+  nuevo := case when en_mexico > 0 then 'Disponible'
+                when en_camino > 0 then 'Preventa'
+                when pendientes > 0 then 'Próximamente'
+                else 'Agotado' end;
   cant := case when en_mexico > 0 then en_mexico else null end;
 
   update parfums p

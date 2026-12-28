@@ -151,7 +151,7 @@ function ShoppingCartProduct({ soloLectura = false }) {
                   Contenido: {item.mlBotella} ml
                 </p>
               )}
-              {item.tipoVenta === "botella" && item.proximamente && (
+              {item.proximamente && (
                 <p className="text-amber-700 text-xs font-semibold">Preventa · viene en camino</p>
               )}
 

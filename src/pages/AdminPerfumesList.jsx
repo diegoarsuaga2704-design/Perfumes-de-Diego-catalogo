@@ -175,6 +175,7 @@ export default function AdminPerfumesList() {
     if (disponible === "Disponible")
       return "bg-green-100 text-green-700 border-green-200";
     if (disponible === "Agotado") return "bg-red-100 text-red-700 border-red-200";
+    if (disponible === "Preventa") return "bg-sky-100 text-sky-700 border-sky-200";
     if (disponible === "Próximamente")
       return "bg-yellow-100 text-yellow-700 border-yellow-200";
     return "bg-gray-100 text-gray-700 border-gray-200";
@@ -245,6 +246,7 @@ export default function AdminPerfumesList() {
             <option value="">Toda disponibilidad</option>
             <option value="Disponible">Solo disponibles</option>
             <option value="Agotado">Solo agotados</option>
+            <option value="Preventa">Solo preventa</option>
             <option value="Próximamente">Solo próximamente</option>
           </select>
 
@@ -393,6 +395,7 @@ export default function AdminPerfumesList() {
                         >
                           <option value="Disponible">Disponible</option>
                           <option value="Agotado">Agotado</option>
+                          <option value="Preventa">Preventa</option>
                           <option value="Próximamente">Próximamente</option>
                         </select>
                       </td>
@@ -484,7 +487,8 @@ export default function AdminPerfumesList() {
                       >
                         <option value="Disponible">Disponible</option>
                         <option value="Agotado">Agotado</option>
-                        <option value="Próximamente">Próximamente</option>
+                        <option value="Preventa">Preventa</option>
+                          <option value="Próximamente">Próximamente</option>
                       </select>
                       <span className="text-xs text-gray-700 font-medium">
                         ${p.precio}

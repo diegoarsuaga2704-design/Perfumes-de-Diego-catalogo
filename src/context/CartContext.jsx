@@ -87,7 +87,7 @@ export function CartProvider({ children }) {
 
         const nuevo = { ...item };
         const prox = esPreventa(fresco);
-        if (item.tipoVenta === "botella" && Boolean(item.proximamente) !== prox) {
+        if (Boolean(item.proximamente) !== prox) {
           nuevo.proximamente = prox;
           huboCambios = true;
         }

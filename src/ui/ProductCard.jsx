@@ -7,7 +7,7 @@ import { getBadgeEstatus } from "../functions/getBadgeEstatus";
 import { formatPrecio } from "../functions/formatPrecio";
 import { imagenThumb } from "../functions/imagenThumb";
 import { formatNotasTexto } from "../functions/formatNotas";
-import { estadoGrupo, esMismoPerfume, hayPreventa } from "../functions/mismoPerfume";
+import { estadoGrupo, esMismoPerfume } from "../functions/mismoPerfume";
 import { useParfums } from "../context/ParfumsContext";
 
 function ProductCard({ parfum }) {
@@ -19,12 +19,14 @@ function ProductCard({ parfum }) {
   // Un solo badge, misma lógica que ProductDetail (fuente única). La
   // disponibilidad es la del perfume en conjunto: si hay decant pero no
   // botella (o al revés), sale disponible.
-  // Preventa: la botella viene en camino y ya se puede pagar. Se anuncia
-  // aunque el decant esté disponible, salvo que haya otra botella disponible.
+  // Preventa: viene en camino y ya se puede pagar. Se anuncia aunque el otro
+  // formato esté disponible, salvo que ese mismo formato tenga uno disponible.
   const versiones = [parfum, ...catalogo.filter((p) => esMismoPerfume(parfum, p))];
-  const preventa =
-    hayPreventa(parfum, catalogo) &&
-    !versiones.some((p) => p.stock === true && p.disponible === "Disponible");
+  const preventa = versiones.some(
+    (p) =>
+      p.disponible === "Preventa" &&
+      !versiones.some((q) => q.stock === p.stock && q.disponible === "Disponible"),
+  );
   const badge = preventa
     ? { texto: "PREVENTA", color: "bg-sky-600" }
     : getBadgeEstatus({ ...parfum, disponible: estadoGrupo(parfum, catalogo) });

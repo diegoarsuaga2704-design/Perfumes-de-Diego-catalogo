@@ -26,7 +26,7 @@ import RecentlyViewed from "../ui/RecentlyViewed";
 import TestimoniosSeccion from "../ui/TestimoniosSeccion";
 import { useCart } from "../context/CartContext";
 import { MAX_BOTELLAS } from "../functions/limitesCarrito";
-import { sePuedeComprar, esPreventa } from "../functions/sePuedeComprar";
+import { sePuedeComprar, esPreventa, ordenEstado } from "../functions/sePuedeComprar";
 import CustomSelect from "../ui/CustomSelect";
 import SEO from "../ui/SEO";
 import { filaPrincipal, reemplazoPorNombre } from "../seo/principal";
@@ -44,7 +44,7 @@ const soloDecant = (casa) =>
 
 // Disponibles primero, luego próximamente, al final agotados.
 const ordenDisponible = (p) =>
-  ({ Disponible: 0, Próximamente: 1 })[p.disponible] ?? 2;
+  ordenEstado(p);
 
 // Botón de opción (botella o tamaño de decant), estilo "chip".
 function Opcion({ titulo, detalle, activa, disabled, onClick }) {
@@ -286,7 +286,8 @@ export default function ProductDetail() {
   const decantFila =
     filas.filter((f) => f.stock !== true).sort((a, b) => ordenDisponible(a) - ordenDisponible(b))[0] ||
     null;
-  const decantDisponible = decantFila?.disponible === "Disponible";
+  // Se puede pedir el decant: disponible o en preventa.
+  const decantDisponible = sePuedeComprar(decantFila);
   // Link de Fragrantica: el de esta versión o el de la otra (decant ↔ botella).
   const linkFragrantica = filas.find((f) => f.fraganticaLink)?.fraganticaLink || null;
   const opcionesMl = decantFila
@@ -302,7 +303,7 @@ export default function ProductDetail() {
   const mililitros = esDecant ? seleccion.ml : null;
   const activo = botellaSel || (esDecant ? decantFila : null);
   const estaDisponible = filas.some((f) => f.disponible === "Disponible");
-  // Hay algo que se puede pagar ya (disponible, o botella en preventa).
+  // Hay algo que se puede pagar ya (disponible o en preventa).
   const hayComprable = filas.some((f) => sePuedeComprar(f));
   const puedeAgregar = Boolean(activo);
 
@@ -310,9 +311,11 @@ export default function ProductDetail() {
   // versión lo está.
   const estadoGrupo = estaDisponible
     ? "Disponible"
-    : filas.some((f) => f.disponible === "Próximamente")
-      ? "Próximamente"
-      : parfum.disponible;
+    : filas.some(esPreventa)
+      ? "Preventa"
+      : filas.some((f) => f.disponible === "Próximamente")
+        ? "Próximamente"
+        : parfum.disponible;
 
   // Precio "desde": la opción disponible más barata.
   const preciosDesde = [
@@ -354,7 +357,7 @@ export default function ProductDetail() {
       mililitros: esDecant ? mililitros : null,
       cantidad: esBotellaCompleta ? botellas : null,
       estado_botella: esBotellaCompleta ? activo.estado_botella || null : null,
-      proximamente: esBotellaCompleta && activo.disponible === "Próximamente",
+      proximamente: esPreventa(activo),
     };
 
     addToCart(product);
@@ -398,7 +401,7 @@ export default function ProductDetail() {
       availability:
         parfum.disponible === "Disponible"
           ? "https://schema.org/InStock"
-          : parfum.disponible === "Próximamente"
+          : parfum.disponible === "Próximamente" || parfum.disponible === "Preventa"
             ? "https://schema.org/PreOrder"
             : "https://schema.org/OutOfStock",
     },
@@ -445,9 +448,14 @@ export default function ProductDetail() {
               {/* El estado se muestra hasta tener las dos versiones (decant y botella). */}
               {comprasListas && <BadgesEstatus
                   parfum={
-                    // Igual que la tarjeta: botella en preventa se anuncia aunque el decant esté disponible.
-                    botellasFilas.some(esPreventa) && !botellasFilas.some((x) => x.disponible === "Disponible")
-                      ? { ...parfum, disponible: "Próximamente", preventa: true }
+                    // Igual que la tarjeta: lo que está en preventa se anuncia aunque
+                    // el otro formato esté disponible.
+                    filas.some(
+                      (f) =>
+                        esPreventa(f) &&
+                        !filas.some((g) => g.stock === f.stock && g.disponible === "Disponible"),
+                    )
+                      ? { ...parfum, disponible: "Preventa" }
                       : { ...parfum, disponible: estadoGrupo }
                   }
                 />}
@@ -577,7 +585,7 @@ export default function ProductDetail() {
                     <span className="normal-case tracking-normal font-normal">
                       {" - "}
                       {decantDisponible
-                        ? `$${formatPrecio(decantFila.precio)}/ml`
+                        ? `$${formatPrecio(decantFila.precio)}/ml${esPreventa(decantFila) ? " · preventa, viene en camino" : ""}`
                         : `${Number(decantFila.precio) > 0 ? `$${formatPrecio(decantFila.precio)}/ml · ` : ""}${(decantFila.disponible || "Agotado").toLowerCase()}`}
                     </span>
                   </p>

@@ -1,10 +1,15 @@
 /**
- * Qué se puede agregar al carrito y pagar:
- * - todo lo Disponible;
- * - las botellas completas (stock = true) en Próximamente, que ya vienen en camino.
- * Los decants en Próximamente y lo Agotado se piden por WhatsApp.
+ * Estados de un perfume (parfums.disponible), de mejor a peor:
+ * - Disponible:   lo tengo, se paga ya.
+ * - Preventa:     ya lo compré y viene en camino, se paga ya (decant o botella).
+ * - Próximamente: lo quiero traer pero no lo he comprado; solo "Avísame".
+ * - Agotado.
  */
-export const sePuedeComprar = (p) =>
-  p?.disponible === "Disponible" || (p?.stock === true && p?.disponible === "Próximamente");
+export const ESTADOS = ["Disponible", "Preventa", "Próximamente", "Agotado"];
 
-export const esPreventa = (p) => p?.stock === true && p?.disponible === "Próximamente";
+/** Orden para elegir la mejor versión de un perfume (menor = mejor). */
+export const ordenEstado = (p) => ({ Disponible: 0, Preventa: 1, Próximamente: 2 })[p?.disponible] ?? 3;
+
+export const sePuedeComprar = (p) => p?.disponible === "Disponible" || p?.disponible === "Preventa";
+
+export const esPreventa = (p) => p?.disponible === "Preventa";

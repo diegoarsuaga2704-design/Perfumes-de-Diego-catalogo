@@ -49,7 +49,7 @@ function esc(s) {
 
 function disponibilidadSchema(disponible) {
   if (disponible === "Agotado") return "https://schema.org/OutOfStock";
-  if (disponible === "Próximamente") return "https://schema.org/PreOrder";
+  if (disponible === "Próximamente" || disponible === "Preventa") return "https://schema.org/PreOrder";
   return "https://schema.org/InStock";
 }
 

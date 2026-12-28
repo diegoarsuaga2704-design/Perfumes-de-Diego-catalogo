@@ -23,15 +23,15 @@ export function esMismoPerfume(a, b) {
 }
 
 // Versiones del otro formato (botellas si es decant, decants si es botella)
-// que estén Disponibles o Próximamente. Agotadas no. Primero las disponibles.
+// que estén Disponibles, en Preventa o Próximamente. Agotadas no. Primero las disponibles.
 export function otrosFormatosDisponibles(parfum, todos = []) {
-  const orden = { Disponible: 0, Próximamente: 1 };
+  const orden = { Disponible: 0, Preventa: 1, Próximamente: 2 };
   return todos
     .filter(
       (p) =>
         esMismoPerfume(parfum, p) &&
         p.stock !== parfum.stock &&
-        (p.disponible === "Disponible" || p.disponible === "Próximamente"),
+        p.disponible in orden,
     )
     .sort(
       (a, b) =>
@@ -43,7 +43,7 @@ export function otrosFormatosDisponibles(parfum, todos = []) {
 // Prioridad para elegir qué fila representa al perfume en el catálogo:
 // primero disponible, luego próximamente; a igualdad, el decant.
 const prioridad = (p) =>
-  ({ Disponible: 0, Próximamente: 1 })[p.disponible] ?? 2;
+  ({ Disponible: 0, Preventa: 1, Próximamente: 2 })[p.disponible] ?? 3;
 
 /**
  * Disponibilidad del perfume en conjunto (decant + botella): "Disponible" si
@@ -57,11 +57,11 @@ export function estadoGrupo(parfum, todos = []) {
   return mejor.disponible;
 }
 
-/** ¿Alguna versión del perfume es botella en Próximamente (se puede pagar ya)? */
+/** ¿Alguna versión del perfume (decant o botella) está en Preventa? */
 export function hayPreventa(parfum, todos = []) {
   if (!parfum) return false;
   const versiones = [parfum, ...todos.filter((p) => esMismoPerfume(parfum, p))];
-  return versiones.some((p) => p.stock === true && p.disponible === "Próximamente");
+  return versiones.some((p) => p.disponible === "Preventa");
 }
 
 /**
