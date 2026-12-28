@@ -13,7 +13,7 @@ export const garantias = [
   {
     titulo: "Decants desde 1 ml",
     texto:
-      "Elige de 1 a 10 ml, o 30 ml. En algunos perfumes de menor precio la cantidad mínima es mayor.",
+      "Elige de 1 a 10 ml. En algunos perfumes de menor precio la cantidad mínima es mayor.",
   },
   {
     titulo: "Decants preparados al momento",

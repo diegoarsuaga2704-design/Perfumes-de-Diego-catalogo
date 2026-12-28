@@ -8,6 +8,7 @@ import { MAX_BOTELLAS } from "../functions/limitesCarrito";
 import { sePuedeComprar, esPreventa } from "../functions/sePuedeComprar";
 import {
   calcularPrecioDecantCarrito,
+  getOpcionesMililitros,
 } from "../functions/pricingDecant";
 
 const CartContext = createContext();
@@ -60,7 +61,7 @@ export function CartProvider({ children }) {
 
       const { data, error } = await supabase
         .from("parfums")
-        .select("id, precio, disponible, stock")
+        .select("id, precio, disponible, stock, casa")
         .in("id", ids);
 
       if (error || !data || cancelado) return;
@@ -74,7 +75,11 @@ export function CartProvider({ children }) {
         const fresco = frescosPorId.get(item.id);
 
         // Producto borrado o ya no disponible → fuera.
-        if (!fresco || !sePuedeComprar(fresco)) {
+        // Decant de un tamaño que ya no se vende (p. ej. 30 ml) → fuera.
+        const mlValido =
+          item.tipoVenta !== "decant" ||
+          getOpcionesMililitros({ casa: fresco?.casa }).some((o) => o.value === Number(item.mililitros));
+        if (!fresco || !sePuedeComprar(fresco) || !mlValido) {
           huboEliminados = true;
           huboCambios = true;
           continue;
