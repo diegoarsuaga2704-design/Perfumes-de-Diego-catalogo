@@ -1,3 +1,5 @@
+import { preventaEspecial } from "./sePuedeComprar";
+
 const DIAS_NUEVO = 7;
 
 /**
@@ -12,7 +14,7 @@ export function getBadgeEstatus(parfum) {
     return { texto: "AGOTADO", color: "bg-red-600" };
   }
   // Ya viene en camino y se puede pagar.
-  if (parfum.disponible === "Preventa") {
+  if (parfum.disponible === "Preventa" || preventaEspecial(parfum)) {
     return { texto: "PREVENTA", color: "bg-sky-600" };
   }
   if (parfum.disponible === "Próximamente") {

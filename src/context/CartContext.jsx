@@ -61,7 +61,7 @@ export function CartProvider({ children }) {
 
       const { data, error } = await supabase
         .from("parfums")
-        .select("id, precio, disponible, stock, casa")
+        .select("id, nombre, precio, disponible, stock, casa")
         .in("id", ids);
 
       if (error || !data || cancelado) return;
